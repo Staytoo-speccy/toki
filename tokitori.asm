@@ -118,31 +118,35 @@ DrawMap:
         djnz .Row
         ret
 ; ---------------------------------------------------------------------------
-; Toki - extracted from the original Game Boy Color BGB save state.
-; OAM entries 5-8: four overlapping 8x16 sprites at screen X=24, Y=48.
-; LCDC bit 2 is set (8x16 mode); tile pairs are 0/1, 2/3, 4/5 and 6/7.
-; The two palette layers were composited in OAM priority order.
-; Spectrum conversion: yellow pixels = 1, dark facial/detail pixels = PAPER,
-; transparent pixels preserve the existing background through TokiMask.
+; Toki - flat-colour ZX Spectrum conversion of the extracted GBC shape.
+; OAM entries 5-8 define the 16x16 silhouette at screen X=24, Y=48.
+; Keep the artwork deliberately simple, in the style of Dizzy/Towdie:
+; white head (upper 8x8 cells), yellow body (lower 8x8 cells).
+; No shading. The Spectrum attribute grid is 8x8, so the beak is merged
+; into the yellow lower section rather than introducing attribute clash.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Set BRIGHT yellow INK in the 2x2 attribute cells (X=24..39,Y=48..63).
+        ; Top two attribute cells: BRIGHT WHITE INK, preserve PAPER.
         ld hl,$5800+6*32+3
         ld b,2
-.AttrRow:
-        push bc
-        ld b,2
-.AttrCol:
+.TopAttr:
         ld a,(hl)
-        and $38                 ; preserve PAPER
-        or $46                  ; BRIGHT yellow INK
+        and $38
+        or $47                  ; BRIGHT WHITE INK
         ld (hl),a
         inc hl
-        djnz .AttrCol
-        ld bc,30
-        add hl,bc
-        pop bc
-        djnz .AttrRow
+        djnz .TopAttr
+
+        ; Bottom two attribute cells: BRIGHT YELLOW INK, preserve PAPER.
+        ld hl,$5800+7*32+3
+        ld b,2
+.BottomAttr:
+        ld a,(hl)
+        and $38
+        or $46                  ; BRIGHT YELLOW INK
+        ld (hl),a
+        inc hl
+        djnz .BottomAttr
 
         ; Masked draw: (background AND mask) OR yellow pixels.
         ld b,48                 ; screen pixel Y
