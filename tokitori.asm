@@ -65,6 +65,7 @@ CheckP:
         cp 30                  ; keep the complete 16-pixel sprite on-screen
         jr nc,MainLoop
         call ClearToki
+        ld a,(TokiX)
         inc a
         ld (TokiX),a
         ld a,(TokiMode)
