@@ -120,15 +120,11 @@ DrawMap:
         djnz .Row
         ret
 ; ---------------------------------------------------------------------------
-; Toki - exact 16x16 opaque bird silhouette composited from GBC OAM
-; entries 5-8. Toki is an oval bird with small wings, NOT a humanoid
-; head/body figure. Spectrum has one INK per 8x8 cell, so this is a restrained
-; colour approximation: a white wing/highlight area at upper-left and yellow
-; for the remaining body. PAPER is preserved around the extracted silhouette.
-; Toki - 1bpp conversion of sprites/40_front_surprised.png.
-; Bright source pixels become WHITE INK; dark brown details are cleared
-; to the existing PAPER colour so facial details remain visible.
-; Alpha-transparent pixels preserve the original level bitmap.
+; Toki - exact 16x16 monochrome start sprite supplied and confirmed by the user.
+; White pixels are drawn with BRIGHT WHITE INK. Black pixels in the reference
+; are transparent cut-outs; at the starting position the underlying map PAPER
+; is black, so the eyes/details appear black without changing the map colours.
+; The mask preserves every pixel outside the white sprite.
 ; ---------------------------------------------------------------------------
 DrawToki:
         ; Set BRIGHT WHITE INK in all four 8x8 attribute cells.
@@ -213,10 +209,10 @@ GetScreenAddress:
 TokiMask:
         db $FC,$3F       ; row 0
         db $F8,$1F       ; row 1
-        db $F8,$1F       ; row 2
-        db $F0,$0F       ; row 3
-        db $80,$01       ; row 4
-        db $00,$00       ; row 5
+        db $FF,$FF       ; row 2
+        db $F5,$AF       ; row 3
+        db $FD,$BF       ; row 4
+        db $87,$E1       ; row 5
         db $00,$00       ; row 6
         db $00,$00       ; row 7
         db $A0,$05       ; row 8
@@ -231,13 +227,13 @@ TokiMask:
 TokiPixels:
         db $03,$C0       ; row 0
         db $07,$E0       ; row 1
-        db $07,$E0       ; row 2
-        db $0D,$B0       ; row 3
-        db $0D,$B0       ; row 4
-        db $7F,$FE       ; row 5
-        db $FE,$7F       ; row 6 - preserve dark eye/detail pixels as PAPER
-        db $FC,$3F       ; row 7 - preserve dark eye/detail pixels as PAPER
-        db $5E,$7A       ; row 8
+        db $00,$00       ; row 2
+        db $0A,$50       ; row 3
+        db $02,$40       ; row 4
+        db $78,$1E       ; row 5
+        db $FF,$FF       ; row 6
+        db $FF,$FF       ; row 7
+        db $5F,$FA       ; row 8
         db $1F,$F8       ; row 9
         db $1F,$F8       ; row 10
         db $0F,$F0       ; row 11
