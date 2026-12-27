@@ -119,7 +119,6 @@ CheckO:
 SetSprite:
         ld (TokiSpriteId),a
         call ClearToki
-        call DrawMap
         call DrawToki
         ret
 
@@ -172,7 +171,6 @@ WalkLeft:
         halt
         di
         call ClearToki
-        call DrawMap
         ld a,(TokiX)
         dec a
         ld (TokiX),a
@@ -494,37 +492,72 @@ BuildShiftedSprite:
         ret
 
 SetTokiAttributes:
+        ; Save map attributes underneath the sprite, separately for both rows.
+        ld a,2
+        ld (TokiAttrWidth),a
+        ld a,(TokiPhase)
+        or a
+        jr z,.WidthReady
+        inc a
+        ld (TokiAttrWidth),a
+.WidthReady:
         ld hl,$58C0
         ld a,(TokiByteX)
         ld e,a
         ld d,0
         add hl,de
-        push hl
-        ld b,2
-        ld a,(TokiPhase)
-        or a
-        jr z,.TopReady
-        inc b
-.TopReady:
-        ld a,$47
-.Top:
-        ld (hl),a
+        ld de,TokiAttrBuffer
+        ld a,(TokiAttrWidth)
+        ld b,a
+.SaveTop:
+        ld a,(hl)
+        ld (de),a
         inc hl
-        djnz .Top
-        pop hl
+        inc de
+        djnz .SaveTop
+        ld hl,$58C0
+        ld a,(TokiByteX)
+        ld e,a
+        ld d,0
+        add hl,de
         ld de,32
         add hl,de
-        ld b,2
-        ld a,(TokiPhase)
-        or a
-        jr z,.BottomReady
-        inc b
-.BottomReady:
+        ld de,TokiAttrBuffer+3
+        ld a,(TokiAttrWidth)
+        ld b,a
+.SaveBottom:
+        ld a,(hl)
+        ld (de),a
+        inc hl
+        inc de
+        djnz .SaveBottom
+
+        ld hl,$58C0
+        ld a,(TokiByteX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld a,(TokiAttrWidth)
+        ld b,a
         ld a,$47
-.Bottom:
+.SetTop:
         ld (hl),a
         inc hl
-        djnz .Bottom
+        djnz .SetTop
+        ld hl,$58C0
+        ld a,(TokiByteX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,32
+        add hl,de
+        ld a,(TokiAttrWidth)
+        ld b,a
+        ld a,$47
+.SetBottom:
+        ld (hl),a
+        inc hl
+        djnz .SetBottom
         ret
 
 ClearToki:
@@ -554,6 +587,38 @@ ClearToki:
         inc b
         dec a
         jr nz,.ClearLine
+
+        ; Restore the saved map attributes in the same XOR-background spirit.
+        ld hl,$58C0
+        ld a,(TokiByteX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,TokiAttrBuffer
+        ld a,(TokiAttrWidth)
+        ld b,a
+.RestoreTop:
+        ld a,(de)
+        ld (hl),a
+        inc de
+        inc hl
+        djnz .RestoreTop
+        ld hl,$58C0
+        ld a,(TokiByteX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,32
+        add hl,de
+        ld de,TokiAttrBuffer+3
+        ld a,(TokiAttrWidth)
+        ld b,a
+.RestoreBottom:
+        ld a,(de)
+        ld (hl),a
+        inc de
+        inc hl
+        djnz .RestoreBottom
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
