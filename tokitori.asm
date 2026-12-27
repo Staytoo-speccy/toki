@@ -89,7 +89,8 @@ CheckP:
         ei
         halt
         di
-        call ClearToki          ; restore saved pixels and attributes at old position
+        call ClearToki          ; restore old sprite pixels
+        call DrawMap             ; rebuild clean map attributes; no stale colour cells
         ld a,(TokiX)
         inc a
         ld (TokiX),a
@@ -191,55 +192,6 @@ DrawMap:
 ; the terrain attributes after Toki moves away.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Save the attributes underneath Toki before setting his white-on-black
-        ; cells. As in Dizzy, the old screen contents are restored from a buffer.
-        ld a,(TokiX)
-        srl a
-        srl a
-        srl a
-        ld e,a
-        ld d,0
-        ld hl,$5800+6*32
-        add hl,de
-        ld a,(TokiX)
-        and 7
-        ld b,2
-        jr z,.TopCount
-        inc b
-.TopCount:
-        ld iy,TokiAttrBuffer
-.SaveTopAttr:
-        ld a,(hl)
-        ld (iy+0),a
-        inc iy
-        ld a,$47
-        ld (hl),a
-        inc hl
-        djnz .SaveTopAttr
-
-        ld a,(TokiX)
-        srl a
-        srl a
-        srl a
-        ld e,a
-        ld d,0
-        ld hl,$5800+7*32
-        add hl,de
-        ld a,(TokiX)
-        and 7
-        ld b,2
-        jr z,.BottomCount
-        inc b
-.BottomCount:
-.SaveBottomAttr:
-        ld a,(hl)
-        ld (iy+0),a
-        inc iy
-        ld a,$47
-        ld (hl),a
-        inc hl
-        djnz .SaveBottomAttr
-
         ; Remember byte X and pixel phase for the matching erase operation.
         ld a,(TokiX)
         ld c,a
@@ -419,49 +371,6 @@ ClearToki:
         dec a
         jr nz,.ClearLine
 
-        ; Restore the original colour attributes saved by DrawToki.
-        ld a,(TokiX)
-        srl a
-        srl a
-        srl a
-        ld e,a
-        ld d,0
-        ld hl,$5800+6*32
-        add hl,de
-        ld a,(TokiPhase)
-        or a
-        ld b,2
-        jr z,.RestoreTopCount
-        inc b
-.RestoreTopCount:
-        ld iy,TokiAttrBuffer
-.RestoreTopAttr:
-        ld a,(iy+0)
-        ld (hl),a
-        inc iy
-        inc hl
-        djnz .RestoreTopAttr
-
-        ld a,(TokiX)
-        srl a
-        srl a
-        srl a
-        ld e,a
-        ld d,0
-        ld hl,$5800+7*32
-        add hl,de
-        ld a,(TokiPhase)
-        or a
-        ld b,2
-        jr z,.RestoreBottomCount
-        inc b
-.RestoreBottomCount:
-.RestoreBottomAttr:
-        ld a,(iy+0)
-        ld (hl),a
-        inc iy
-        inc hl
-        djnz .RestoreBottomAttr
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
@@ -773,6 +682,4 @@ TokiSteps:
         db 0
 SpriteUndoBuffer:
         defs 48,0
-TokiAttrBuffer:
-        defs 6,0
         SAVESNA "tokitori.sna",Start
