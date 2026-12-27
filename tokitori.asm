@@ -508,7 +508,7 @@ ReplaceToki:
         pop af
         inc b
         dec a
-        jr nz,.Line
+        jp nz,.Line
 
         ; Rebuild map colours after the bitmap update, then colour Toki.
         ; This prevents old attribute cells being left behind at byte edges.
