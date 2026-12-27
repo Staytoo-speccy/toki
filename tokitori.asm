@@ -94,7 +94,7 @@ CheckP:
         dec a
         ld (TokiSteps),a
         jr nz,.PixelStep
-        jr MainLoop
+        jp MainLoop
 
 WaitPRelease:
 .Wait:
