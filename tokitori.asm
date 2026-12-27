@@ -18,7 +18,6 @@ Start:
         ld (hl),a
         ldir                    ; clear pixel bitmap
         call DrawMap
-        call DrawToki
 
 MainLoop:
         ; Q = scroll up (decrease map row)
@@ -65,124 +64,6 @@ WaitRelease:
         jr z,.Wait
         ret
 
-
-; Original Game Boy Toki sprite, extracted from BGB save-state VRAM/OAM.
-; 16x16 monochrome yellow conversion. Each row has two bitmap bytes.
-; Mask bit 1 preserves the background; data bit 1 draws yellow INK.
-; Screen position: pixel (16,48), matching map columns 3-4 / rows 7-8.
-
-DrawToki:
-        ; Set yellow INK (BRIGHT) in the four 8x8 attribute cells.
-        ld hl,$5800+6*32+2
-        ld b,2
-.AttrRow:
-        push bc
-        ld b,2
-.AttrCol:
-        ld a,(hl)
-        and $38                 ; preserve PAPER
-        or $46                  ; BRIGHT yellow INK
-        ld (hl),a
-        inc hl
-        djnz .AttrCol
-        ld bc,30
-        add hl,bc
-        pop bc
-        djnz .AttrRow
-
-        ; Apply masked sprite: bitmap = (background AND mask) OR pixels.
-        ld b,48                  ; pixel Y
-        ld c,2                   ; byte X (16 pixels from left)
-        ld hl,TokiMask
-        ld de,TokiPixels
-        ld iy,16
-.Line:
-        push bc
-        call GetScreenAddress
-        ld a,(ix+0)
-        and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld (ix+0),a
-        inc hl
-        inc de
-        ld a,(ix+1)
-        and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld (ix+1),a
-        inc hl
-        inc de
-        pop bc
-        inc b
-        dec iy
-        ld a,iyl
-        or a
-        jr nz,.Line
-        ret
-
-; B=pixel Y, C=byte X. Returns bitmap address in IX.
-GetScreenAddress:
-        ld a,b
-        and $C0
-        rrca
-        rrca
-        rrca
-        or $40
-        ld h,a
-        ld a,b
-        and 7
-        or h
-        ld h,a
-        ld a,b
-        and $38
-        add a,a
-        add a,a
-        or c
-        ld l,a
-        push hl
-        pop ix
-        ret
-
-; AND masks: 0 clears an opaque sprite pixel, 1 preserves background.
-TokiMask:
-        db $FF,$FF
-        db $FC,$3F
-        db $F8,$1F
-        db $F0,$1F
-        db $F0,$0F
-        db $F0,$0F
-        db $E0,$07
-        db $C0,$07
-        db $E0,$07
-        db $E0,$07
-        db $E0,$07
-        db $E0,$03
-        db $F0,$07
-        db $F0,$0F
-        db $F0,$1F
-        db $F0,$1F
-
-; Yellow opaque pixels from original GB tiles 0/2/4/6, composited by OAM priority.
-TokiPixels:
-        db $00,$00
-        db $03,$C0
-        db $07,$E0
-        db $0F,$E0
-        db $0F,$F0
-        db $0F,$F0
-        db $1F,$F8
-        db $3F,$F8
-        db $1F,$F8
-        db $1F,$F8
-        db $1F,$F8
-        db $1F,$FC
-        db $0F,$F8
-        db $0F,$F0
-        db $0F,$E0
-        db $0F,$E0
 
 DrawMap:
         ; HL = Map + ScrollRow*32; IX = matching LayerMap row
