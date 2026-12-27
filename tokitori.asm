@@ -82,13 +82,18 @@ CheckP:
         ld a,8
         ld (TokiSteps),a
 .PixelStep:
+        ; Synchronize the whole update to the start of a 50 Hz frame.
+        ; HALT returns after the ROM interrupt handler has run.
+        ei
+        halt
+        di
         call ClearToki
         call DrawMap            ; restore attributes at the previous position
         ld a,(TokiX)
         inc a
         ld (TokiX),a
         ; Keep each wing pose for four 50 Hz frames (four pixel steps).
-        ; Switching every pixel made the bird flicker instead of walk.
+        ; The pixel position still advances on every frame.
         and 3
         jr nz,.KeepWalkFrame
         ld a,(TokiFrame)
@@ -96,9 +101,6 @@ CheckP:
         ld (TokiFrame),a
 .KeepWalkFrame:
         call DrawToki
-        ei
-        halt                    ; pace movement at one pixel per 50 Hz frame
-        di
         ld a,(TokiSteps)
         dec a
         ld (TokiSteps),a
