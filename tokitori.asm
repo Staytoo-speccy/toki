@@ -131,6 +131,47 @@ WaitRelease:
 
 DrawMap:
 
+        ; HL = adresa prveho tile v aktualnom riadku mapy
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,Map
+        add hl,de
+
+        ; Atributova obrazovka zacina na $5800
+        ld de,$5800
+        ld b,24
+
+DrawMapRow:
+        push bc
+        ld c,32
+
+DrawMapColumn:
+        ld a,(hl)
+        inc hl
+        sub '0'             ; ASCII cislo -> PAPER index
+        rlca
+        rlca
+        rlca                ; PAPER * 8, INK = black
+        ld (de),a
+        inc de
+        dec c
+        jr nz,DrawMapColumn
+
+        pop bc
+        djnz DrawMapRow
+        ret
+
+; ------------------------------------------------------------
+; DATA MAPY - 32 x 32 tiles, 8 x 8 pixelov
+; ------------------------------------------------------------
+
+Map:
         db "42222222222222222222222222222222"
         db "22222222222222222222222222222011"
         db "22222222222222222222222222201011"
@@ -164,10 +205,15 @@ DrawMap:
         db "22222222222222222222222222222222"
         db "22222222222222222222222222222222"
 
+
 MapEnd:
 
         ; Kontrola rozmerov mapy
         ASSERT MapEnd-Map = 1024
+
+; Premenna pre vertikalne scrollovanie (0 az 8)
+ScrollRow:
+        db 0
 
 ; ------------------------------------------------------------
 ; Vytvorenie spustitelneho snapshotu
