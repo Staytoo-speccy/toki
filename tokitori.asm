@@ -498,7 +498,7 @@ SetTokiAttributes:
         ld a,(TokiPhase)
         or a
         jr z,.WidthReady
-        inc a
+        ld a,3
         ld (TokiAttrWidth),a
 .WidthReady:
         ld hl,$58C0
