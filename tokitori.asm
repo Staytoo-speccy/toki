@@ -118,8 +118,9 @@ CheckO:
 
 SetSprite:
         ld (TokiSpriteId),a
-        call ClearToki
-        call DrawToki
+        ld a,(TokiByteX)
+        ld (OldTokiByteX),a
+        call ReplaceToki
         ret
 
 WalkRight:
@@ -136,7 +137,8 @@ WalkRight:
         ei
         halt
         di
-        call ClearToki
+        ld a,(TokiByteX)
+        ld (OldTokiByteX),a
         ld a,(TokiX)
         inc a
         ld (TokiX),a
@@ -148,7 +150,7 @@ WalkRight:
 .FrameReady:
         add a,42                 ; mirrored walking sprites are IDs 43..48
         ld (TokiSpriteId),a
-        call DrawToki
+        call ReplaceToki
         ld a,(TokiSteps)
         dec a
         ld (TokiSteps),a
@@ -170,7 +172,8 @@ WalkLeft:
         ei
         halt
         di
-        call ClearToki
+        ld a,(TokiByteX)
+        ld (OldTokiByteX),a
         ld a,(TokiX)
         dec a
         ld (TokiX),a
@@ -321,44 +324,7 @@ DrawMap:
 ; the terrain attributes after Toki moves away.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ld a,(TokiX)
-        ld c,a
-        and 7
-        ld (TokiPhase),a
-        ld a,c
-        srl a
-        srl a
-        srl a
-        ld (TokiByteX),a
-
-        ; Resolve pointers for the selected original sprite (IDs 1..42)
-        ; or one of the six mirrored walking frames (IDs 43..48).
-        ld a,(TokiSpriteId)
-        dec a
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,SpriteMaskPointers
-        add hl,de
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
-        ld (TokiMaskPtr),de
-
-        ld a,(TokiSpriteId)
-        dec a
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,SpritePixelPointers
-        add hl,de
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
-        ld (TokiPixelPtr),de
-
-        ; Expand the compact 2-byte rows into 3-byte phase-shifted rows.
-        call BuildShiftedSprite
+        call PrepareTokiSprite
         ld hl,ShiftMaskBuffer
         ld de,ShiftPixelBuffer
 
@@ -417,6 +383,128 @@ DrawToki:
         inc b
         dec a
         jr nz,.Line
+        call SetTokiAttributes
+        ret
+
+; Prepare the selected sprite and its pixel-shifted mask.
+PrepareTokiSprite:
+        ld a,(TokiX)
+        ld c,a
+        and 7
+        ld (TokiPhase),a
+        ld a,c
+        srl a
+        srl a
+        srl a
+        ld (TokiByteX),a
+
+        ld a,(TokiSpriteId)
+        dec a
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,SpriteMaskPointers
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        ld (TokiMaskPtr),de
+
+        ld a,(TokiSpriteId)
+        dec a
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,SpritePixelPointers
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        ld (TokiPixelPtr),de
+        call BuildShiftedSprite
+        ret
+
+; Dizzy-style replacement: restore and redraw corresponding scanlines in
+; sequence. The whole old sprite is never cleared before the new one appears.
+ReplaceToki:
+        call PrepareTokiSprite
+        call RestoreTokiAttributes
+        ld hl,ShiftMaskBuffer
+        ld de,ShiftPixelBuffer
+        ld iy,SpriteUndoBuffer
+        ld b,48
+        ld a,16
+.ReplaceLine:
+        push af
+        ; Restore the old scanline at its previous byte column.
+        ld a,(OldTokiByteX)
+        ld c,a
+        push hl
+        call GetScreenAddress
+        pop hl
+        push iy
+        ld a,(iy+0)
+        xor (ix+0)
+        ld (ix+0),a
+        inc iy
+        ld a,(iy+0)
+        xor (ix+1)
+        ld (ix+1),a
+        inc iy
+        ld a,(iy+0)
+        xor (ix+2)
+        ld (ix+2),a
+        pop iy
+
+        ; Immediately draw the new scanline at its new byte column.
+        ld a,(TokiByteX)
+        ld c,a
+        push hl
+        call GetScreenAddress
+        pop hl
+        ld a,(ix+0)
+        and (hl)
+        ld c,a
+        ld a,(de)
+        or c
+        ld c,a
+        ld a,(ix+0)
+        xor c
+        ld (iy+0),a
+        ld (ix+0),c
+        inc iy
+        inc hl
+        inc de
+        ld a,(ix+1)
+        and (hl)
+        ld c,a
+        ld a,(de)
+        or c
+        ld c,a
+        ld a,(ix+1)
+        xor c
+        ld (iy+0),a
+        ld (ix+1),c
+        inc iy
+        inc hl
+        inc de
+        ld a,(ix+2)
+        and (hl)
+        ld c,a
+        ld a,(de)
+        or c
+        ld c,a
+        ld a,(ix+2)
+        xor c
+        ld (iy+0),a
+        ld (ix+2),c
+        inc iy
+        inc hl
+        inc de
+        pop af
+        inc b
+        dec a
+        jr nz,.ReplaceLine
         call SetTokiAttributes
         ret
 
@@ -558,6 +646,39 @@ SetTokiAttributes:
         ld (hl),a
         inc hl
         djnz .SetBottom
+        ret
+
+RestoreTokiAttributes:
+        ld hl,$58C0
+        ld a,(OldTokiByteX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,TokiAttrBuffer
+        ld a,(TokiAttrWidth)
+        ld b,a
+.RestoreOldTop:
+        ld a,(de)
+        ld (hl),a
+        inc de
+        inc hl
+        djnz .RestoreOldTop
+        ld hl,$58C0
+        ld a,(OldTokiByteX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,32
+        add hl,de
+        ld de,TokiAttrBuffer+3
+        ld a,(TokiAttrWidth)
+        ld b,a
+.RestoreOldBottom:
+        ld a,(de)
+        ld (hl),a
+        inc de
+        inc hl
+        djnz .RestoreOldBottom
         ret
 
 ClearToki:
@@ -750,6 +871,8 @@ TokiPixelPtr:
 TokiPhase:
         db 0
 TokiByteX:
+        db 2
+OldTokiByteX:
         db 2
 TokiSteps:
         db 0
