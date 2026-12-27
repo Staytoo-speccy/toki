@@ -127,7 +127,7 @@ DrawMap:
 ; ---------------------------------------------------------------------------
 DrawToki:
         ; Top two attribute cells: BRIGHT WHITE INK, preserve PAPER.
-        ld hl,$5800+6*32+3
+        ld hl,$5800+6*32+2
         ld b,2
 .TopAttr:
         ld a,(hl)
@@ -138,7 +138,7 @@ DrawToki:
         djnz .TopAttr
 
         ; Bottom two attribute cells: BRIGHT YELLOW INK, preserve PAPER.
-        ld hl,$5800+7*32+3
+        ld hl,$5800+7*32+2
         ld b,2
 .BottomAttr:
         ld a,(hl)
@@ -150,7 +150,7 @@ DrawToki:
 
         ; Masked draw: (background AND mask) OR yellow pixels.
         ld b,48                 ; screen pixel Y
-        ld c,3                  ; screen byte X (pixel X=24)
+        ld c,2                  ; screen byte X (pixel X=16)
         ld hl,TokiMask
         ld de,TokiPixels
         ld iy,16
