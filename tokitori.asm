@@ -262,8 +262,6 @@ DrawToki:
         pop de
         pop hl
         add hl,bc
-        jr .Draw
-.Front:
         jr .DrawSide
 .Front:
         ld hl,TokiMask
