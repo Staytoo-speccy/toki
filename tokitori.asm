@@ -18,6 +18,7 @@ Start:
         ld (hl),a
         ldir                    ; clear pixel bitmap
         call DrawMap
+        call DrawToki
 
 MainLoop:
         ; Q = scroll up (decrease map row)
@@ -62,6 +63,94 @@ WaitRelease:
         jr z,.Wait
         ret
 
+
+; Masked white 16x16 Toki test sprite at pixel (16,48).
+DrawToki:
+        ld hl,$5800+6*32+2
+        ld de,TokiSavedAttrs
+        ld b,2
+.AttrRow:
+        push bc
+        ld b,2
+.AttrCol:
+        ld a,(hl)
+        ld (de),a
+        inc de
+        and $38
+        or 7
+        ld (hl),a
+        inc hl
+        djnz .AttrCol
+        ld bc,30
+        add hl,bc
+        pop bc
+        djnz .AttrRow
+        ld b,48
+        ld c,2
+        ld hl,TokiSprite
+        ld d,16
+.Line:
+        push bc
+        push de
+        call GetScreenAddress
+        ld a,(hl)
+        ld (ix+0),a
+        inc hl
+        ld a,(hl)
+        ld (ix+1),a
+        inc hl
+        pop de
+        pop bc
+        inc b
+        dec d
+        jr nz,.Line
+        ret
+
+; B=pixel Y, C=byte X. Returns bitmap address in IX.
+GetScreenAddress:
+        ld a,b
+        and $C0
+        rrca
+        rrca
+        rrca
+        or $40
+        ld h,a
+        ld a,b
+        and 7
+        or h
+        ld h,a
+        ld a,b
+        and $38
+        add a,a
+        add a,a
+        or c
+        ld l,a
+        push hl
+        pop ix
+        ret
+
+TokiSavedAttrs:
+        ds 4,0
+
+; Opaque white pixels (1 bits); transparent pixels remain background.
+TokiSprite:
+        db $01,$80
+        db $07,$E0
+        db $0F,$F0
+        db $1F,$F8
+        db $3F,$FC
+        db $3F,$FC
+        db $7F,$FE
+        db $7F,$FE
+        db $7F,$FE
+        db $7F,$FE
+        db $3F,$FC
+        db $3F,$FC
+        db $1F,$F8
+        db $0F,$F0
+        db $07,$E0
+        db $03,$C0
+
 DrawMap:
         ; HL = Map + ScrollRow*32; IX = matching LayerMap row
         ld a,(ScrollRow)
@@ -86,8 +175,6 @@ DrawMap:
 .Col:
         ld a,(ix+0)
         inc ix
-        cp '2'
-        jr z,.TokiMarker
         cp '1'
         jr z,.ForegroundMarker
         ld a,(hl)
@@ -108,9 +195,6 @@ DrawMap:
         inc hl                    ; skip map cell under foreground marker
         ld a,$7F                  ; BRIGHT WHITE PAPER + INK diagnostic tile
         jr .StoreColour
-.TokiMarker:
-        inc hl                    ; skip map cell under Toki
-        ld a,$76                  ; BRIGHT YELLOW PAPER + INK: 16x16 Toki marker
 .StoreColour:
         ld (de),a
         inc de
