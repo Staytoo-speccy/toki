@@ -55,14 +55,14 @@ CheckA:
         jr MainLoop
 
 CheckP:
-        ; P = walk right. One key press advances one 8-pixel character cell.
+        ; P = walk right. One key press advances exactly one pixel.
         ld bc,$DFFE             ; keyboard row P O I U Y
         in a,(c)
         bit 0,a
         jr nz,MainLoop
         call WaitPRelease
         ld a,(TokiX)
-        cp 30                  ; keep the complete 16-pixel sprite on-screen
+        cp 224                 ; keep the complete 16-pixel sprite on-screen
         jr nc,MainLoop
         call ClearToki
         call DrawMap            ; restore terrain attributes under old Toki
@@ -165,52 +165,96 @@ DrawMap:
 ; the terrain attributes after Toki moves away.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Attribute cells follow the current horizontal byte position.
+        ; Set black PAPER / bright white INK in every attribute cell touched.
         ld a,(TokiX)
+        srl a
+        srl a
+        srl a
         ld e,a
         ld d,0
         ld hl,$5800+6*32
         add hl,de
+        ld a,(TokiX)
+        and 7
         ld b,2
+        jr z,.TopCount
+        inc b
+.TopCount:
 .TopAttr:
-        ld a,$47               ; black PAPER, BRIGHT WHITE INK
+        ld a,$47
         ld (hl),a
         inc hl
         djnz .TopAttr
-
         ld a,(TokiX)
+        srl a
+        srl a
+        srl a
         ld e,a
         ld d,0
         ld hl,$5800+7*32
         add hl,de
+        ld a,(TokiX)
+        and 7
         ld b,2
+        jr z,.BottomCount
+        inc b
+.BottomCount:
 .BottomAttr:
-        ld a,$47               ; black PAPER, BRIGHT WHITE INK
+        ld a,$47
         ld (hl),a
         inc hl
         djnz .BottomAttr
 
-        ; Select front-facing start frame or one of the two exact side frames.
+        ; Remember byte X and pixel phase.
+        ld a,(TokiX)
+        ld c,a
+        and 7
+        ld (TokiPhase),a
+        ld a,c
+        srl a
+        srl a
+        srl a
+        ld (TokiByteX),a
+
+        ; Select source frame and add phase*48 to both source pointers.
         ld a,(TokiMode)
         or a
         jr z,.Front
         ld a,(TokiFrame)
         or a
         jr nz,.Side2
-        ld hl,Side1Mask
-        ld de,Side1Pixels
-        jr .Draw
+        ld hl,Side1MaskShifted
+        ld de,Side1PixelsShifted
+        jr .SideSelected
 .Side2:
-        ld hl,Side2Mask
-        ld de,Side2Pixels
+        ld hl,Side2MaskShifted
+        ld de,Side2PixelsShifted
+.SideSelected:
+        push hl
+        push de
+        ld a,(TokiPhase)
+        add a,a
+        ld l,a
+        ld h,0
+        ld bc,PhaseOffsets
+        add hl,bc
+        ld c,(hl)
+        inc hl
+        ld b,(hl)
+        pop hl
+        add hl,bc
+        push hl
+        pop de
+        pop hl
+        add hl,bc
         jr .Draw
 .Front:
         ld hl,TokiMask
         ld de,TokiPixels
 .Draw:
-        ld b,48                 ; screen pixel Y
-        ld a,(TokiX)
-        ld c,a                  ; screen byte X
+        ld a,(TokiByteX)
+        ld c,a
+        ld b,48
         ld iy,16
 .Line:
         push bc
@@ -231,6 +275,14 @@ DrawToki:
         ld (ix+1),a
         inc hl
         inc de
+        ld a,(ix+2)
+        and (hl)
+        ld c,a
+        ld a,(de)
+        or c
+        ld (ix+2),a
+        inc hl
+        inc de
         pop bc
         inc b
         dec iy
@@ -239,12 +291,13 @@ DrawToki:
         jr nz,.Line
         ret
 
-; Clear the previous 16x16 player rectangle. The current level bitmap is
-; empty apart from Toki, so clearing both bytes per row restores its background.
 ClearToki:
-        ld b,48
         ld a,(TokiX)
+        srl a
+        srl a
+        srl a
         ld c,a
+        ld b,48
         ld iy,16
 .Line:
         push bc
@@ -252,6 +305,7 @@ ClearToki:
         xor a
         ld (ix+0),a
         ld (ix+1),a
+        ld (ix+2),a
         pop bc
         inc b
         dec iy
@@ -326,75 +380,140 @@ TokiPixels:
 ; sprites/41_side_right_2.png. Opaque light pixels become white; the dark
 ; brown pixels inside the body become black PAPER pixels, so the wing detail
 ; visibly changes between these two frames. Transparent pixels preserve map.
-Side1Mask:
-        db $FF,$FF
-        db $FC,$3F
-        db $F8,$1F
-        db $F8,$0F
-        db $F0,$0F
-        db $F0,$0F
-        db $E0,$07
-        db $E0,$03
-        db $E0,$07
-        db $E0,$07
-        db $E0,$07
-        db $C0,$07
-        db $E0,$0F
-        db $F0,$0F
-        db $F8,$0F
-        db $F8,$0F
-Side1Pixels:
-        db $00,$00
-        db $03,$C0
-        db $07,$E0
-        db $07,$F0
-        db $0F,$F0
-        db $0F,$D0
-        db $1F,$D0
-        db $1F,$E0
-        db $1F,$E8
-        db $1B,$B8
-        db $1C,$78
-        db $3F,$F8
-        db $1F,$F0
-        db $0F,$F0
-        db $07,$F0
-        db $07,$F0
+; Phase-shifted 3-byte scanlines, generated from the source 16x16 frames.
+Side1MaskShifted:
+        db $FF,$FF,$00,$FC,$3F,$00,$F8,$1F,$00,$F8,$0F,$00
+        db $F0,$0F,$00,$F0,$0F,$00,$E0,$07,$00,$E0,$03,$00
+        db $E0,$07,$00,$E0,$07,$00,$E0,$07,$00,$C0,$07,$00
+        db $E0,$0F,$00,$F0,$0F,$00,$F8,$0F,$00,$F8,$0F,$00
+        db $7F,$FF,$80,$7E,$1F,$80,$7C,$0F,$80,$7C,$07,$80
+        db $78,$07,$80,$78,$07,$80,$70,$03,$80,$70,$01,$80
+        db $70,$03,$80,$70,$03,$80,$70,$03,$80,$60,$03,$80
+        db $70,$07,$80,$78,$07,$80,$7C,$07,$80,$7C,$07,$80
+        db $3F,$FF,$C0,$3F,$0F,$C0,$3E,$07,$C0,$3E,$03,$C0
+        db $3C,$03,$C0,$3C,$03,$C0,$38,$01,$C0,$38,$00,$C0
+        db $38,$01,$C0,$38,$01,$C0,$38,$01,$C0,$30,$01,$C0
+        db $38,$03,$C0,$3C,$03,$C0,$3E,$03,$C0,$3E,$03,$C0
+        db $1F,$FF,$E0,$1F,$87,$E0,$1F,$03,$E0,$1F,$01,$E0
+        db $1E,$01,$E0,$1E,$01,$E0,$1C,$00,$E0,$1C,$00,$60
+        db $1C,$00,$E0,$1C,$00,$E0,$1C,$00,$E0,$18,$00,$E0
+        db $1C,$01,$E0,$1E,$01,$E0,$1F,$01,$E0,$1F,$01,$E0
+        db $0F,$FF,$F0,$0F,$C3,$F0,$0F,$81,$F0,$0F,$80,$F0
+        db $0F,$00,$F0,$0F,$00,$F0,$0E,$00,$70,$0E,$00,$30
+        db $0E,$00,$70,$0E,$00,$70,$0E,$00,$70,$0C,$00,$70
+        db $0E,$00,$F0,$0F,$00,$F0,$0F,$80,$F0,$0F,$80,$F0
+        db $07,$FF,$F8,$07,$E1,$F8,$07,$C0,$F8,$07,$C0,$78
+        db $07,$80,$78,$07,$80,$78,$07,$00,$38,$07,$00,$18
+        db $07,$00,$38,$07,$00,$38,$07,$00,$38,$06,$00,$38
+        db $07,$00,$78,$07,$80,$78,$07,$C0,$78,$07,$C0,$78
+        db $03,$FF,$FC,$03,$F0,$FC,$03,$E0,$7C,$03,$E0,$3C
+        db $03,$C0,$3C,$03,$C0,$3C,$03,$80,$1C,$03,$80,$0C
+        db $03,$80,$1C,$03,$80,$1C,$03,$80,$1C,$03,$00,$1C
+        db $03,$80,$3C,$03,$C0,$3C,$03,$E0,$3C,$03,$E0,$3C
+        db $01,$FF,$FE,$01,$F8,$7E,$01,$F0,$3E,$01,$F0,$1E
+        db $01,$E0,$1E,$01,$E0,$1E,$01,$C0,$0E,$01,$C0,$06
+        db $01,$C0,$0E,$01,$C0,$0E,$01,$C0,$0E,$01,$80,$0E
+        db $01,$C0,$1E,$01,$E0,$1E,$01,$F0,$1E,$01,$F0,$1E
+Side1PixelsShifted:
+        db $00,$00,$00,$03,$C0,$00,$07,$E0,$00,$07,$F0,$00
+        db $0F,$F0,$00,$0F,$D0,$00,$1F,$D0,$00,$1F,$E0,$00
+        db $1F,$E8,$00,$1B,$B8,$00,$1C,$78,$00,$3F,$F8,$00
+        db $1F,$F0,$00,$0F,$F0,$00,$07,$F0,$00,$07,$F0,$00
+        db $00,$00,$00,$01,$E0,$00,$03,$F0,$00,$03,$F8,$00
+        db $07,$F8,$00,$07,$E8,$00,$0F,$E8,$00,$0F,$F0,$00
+        db $0F,$F4,$00,$0D,$DC,$00,$0E,$3C,$00,$1F,$FC,$00
+        db $0F,$F8,$00,$07,$F8,$00,$03,$F8,$00,$03,$F8,$00
+        db $00,$00,$00,$00,$F0,$00,$01,$F8,$00,$01,$FC,$00
+        db $03,$FC,$00,$03,$F4,$00,$07,$F4,$00,$07,$F8,$00
+        db $07,$FA,$00,$06,$EE,$00,$07,$1E,$00,$0F,$FE,$00
+        db $07,$FC,$00,$03,$FC,$00,$01,$FC,$00,$01,$FC,$00
+        db $00,$00,$00,$00,$78,$00,$00,$FC,$00,$00,$FE,$00
+        db $01,$FE,$00,$01,$FA,$00,$03,$FA,$00,$03,$FC,$00
+        db $03,$FD,$00,$03,$77,$00,$03,$8F,$00,$07,$FF,$00
+        db $03,$FE,$00,$01,$FE,$00,$00,$FE,$00,$00,$FE,$00
+        db $00,$00,$00,$00,$3C,$00,$00,$7E,$00,$00,$7F,$00
+        db $00,$FF,$00,$00,$FD,$00,$01,$FD,$00,$01,$FE,$00
+        db $01,$FE,$80,$01,$BB,$80,$01,$C7,$80,$03,$FF,$80
+        db $01,$FF,$00,$00,$FF,$00,$00,$7F,$00,$00,$7F,$00
+        db $00,$00,$00,$00,$1E,$00,$00,$3F,$00,$00,$3F,$80
+        db $00,$7F,$80,$00,$7E,$80,$00,$FE,$80,$00,$FF,$00
+        db $00,$FF,$40,$00,$DD,$C0,$00,$E3,$C0,$01,$FF,$C0
+        db $00,$FF,$80,$00,$7F,$80,$00,$3F,$80,$00,$3F,$80
+        db $00,$00,$00,$00,$0F,$00,$00,$1F,$80,$00,$1F,$C0
+        db $00,$3F,$C0,$00,$3F,$40,$00,$7F,$40,$00,$7F,$80
+        db $00,$7F,$A0,$00,$6E,$E0,$00,$71,$E0,$00,$FF,$E0
+        db $00,$7F,$C0,$00,$3F,$C0,$00,$1F,$C0,$00,$1F,$C0
+        db $00,$00,$00,$00,$07,$80,$00,$0F,$C0,$00,$0F,$E0
+        db $00,$1F,$E0,$00,$1F,$A0,$00,$3F,$A0,$00,$3F,$C0
+        db $00,$3F,$D0,$00,$37,$70,$00,$38,$F0,$00,$7F,$F0
+        db $00,$3F,$E0,$00,$1F,$E0,$00,$0F,$E0,$00,$0F,$E0
+Side2MaskShifted:
+        db $FF,$FF,$00,$FC,$3F,$00,$F8,$1F,$00,$F8,$0F,$00
+        db $F0,$0F,$00,$F0,$0F,$00,$E0,$07,$00,$E0,$03,$00
+        db $E0,$07,$00,$E0,$07,$00,$E0,$07,$00,$C0,$07,$00
+        db $E0,$0F,$00,$F0,$0F,$00,$F8,$0F,$00,$F8,$0F,$00
+        db $7F,$FF,$80,$7E,$1F,$80,$7C,$0F,$80,$7C,$07,$80
+        db $78,$07,$80,$78,$07,$80,$70,$03,$80,$70,$01,$80
+        db $70,$03,$80,$70,$03,$80,$70,$03,$80,$60,$03,$80
+        db $70,$07,$80,$78,$07,$80,$7C,$07,$80,$7C,$07,$80
+        db $3F,$FF,$C0,$3F,$0F,$C0,$3E,$07,$C0,$3E,$03,$C0
+        db $3C,$03,$C0,$3C,$03,$C0,$38,$01,$C0,$38,$00,$C0
+        db $38,$01,$C0,$38,$01,$C0,$38,$01,$C0,$30,$01,$C0
+        db $38,$03,$C0,$3C,$03,$C0,$3E,$03,$C0,$3E,$03,$C0
+        db $1F,$FF,$E0,$1F,$87,$E0,$1F,$03,$E0,$1F,$01,$E0
+        db $1E,$01,$E0,$1E,$01,$E0,$1C,$00,$E0,$1C,$00,$60
+        db $1C,$00,$E0,$1C,$00,$E0,$1C,$00,$E0,$18,$00,$E0
+        db $1C,$01,$E0,$1E,$01,$E0,$1F,$01,$E0,$1F,$01,$E0
+        db $0F,$FF,$F0,$0F,$C3,$F0,$0F,$81,$F0,$0F,$80,$F0
+        db $0F,$00,$F0,$0F,$00,$F0,$0E,$00,$70,$0E,$00,$30
+        db $0E,$00,$70,$0E,$00,$70,$0E,$00,$70,$0C,$00,$70
+        db $0E,$00,$F0,$0F,$00,$F0,$0F,$80,$F0,$0F,$80,$F0
+        db $07,$FF,$F8,$07,$E1,$F8,$07,$C0,$F8,$07,$C0,$78
+        db $07,$80,$78,$07,$80,$78,$07,$00,$38,$07,$00,$18
+        db $07,$00,$38,$07,$00,$38,$07,$00,$38,$06,$00,$38
+        db $07,$00,$78,$07,$80,$78,$07,$C0,$78,$07,$C0,$78
+        db $03,$FF,$FC,$03,$F0,$FC,$03,$E0,$7C,$03,$E0,$3C
+        db $03,$C0,$3C,$03,$C0,$3C,$03,$80,$1C,$03,$80,$0C
+        db $03,$80,$1C,$03,$80,$1C,$03,$80,$1C,$03,$00,$1C
+        db $03,$80,$3C,$03,$C0,$3C,$03,$E0,$3C,$03,$E0,$3C
+        db $01,$FF,$FE,$01,$F8,$7E,$01,$F0,$3E,$01,$F0,$1E
+        db $01,$E0,$1E,$01,$E0,$1E,$01,$C0,$0E,$01,$C0,$06
+        db $01,$C0,$0E,$01,$C0,$0E,$01,$C0,$0E,$01,$80,$0E
+        db $01,$C0,$1E,$01,$E0,$1E,$01,$F0,$1E,$01,$F0,$1E
+Side2PixelsShifted:
+        db $00,$00,$00,$03,$C0,$00,$07,$E0,$00,$07,$F0,$00
+        db $0F,$D0,$00,$0F,$D0,$00,$1F,$F0,$00,$1F,$E0,$00
+        db $1F,$E8,$00,$1B,$B8,$00,$1C,$78,$00,$3F,$F8,$00
+        db $1F,$F0,$00,$0F,$F0,$00,$07,$F0,$00,$07,$F0,$00
+        db $00,$00,$00,$01,$E0,$00,$03,$F0,$00,$03,$F8,$00
+        db $07,$E8,$00,$07,$E8,$00,$0F,$F8,$00,$0F,$F0,$00
+        db $0F,$F4,$00,$0D,$DC,$00,$0E,$3C,$00,$1F,$FC,$00
+        db $0F,$F8,$00,$07,$F8,$00,$03,$F8,$00,$03,$F8,$00
+        db $00,$00,$00,$00,$F0,$00,$01,$F8,$00,$01,$FC,$00
+        db $03,$F4,$00,$03,$F4,$00,$07,$FC,$00,$07,$F8,$00
+        db $07,$FA,$00,$06,$EE,$00,$07,$1E,$00,$0F,$FE,$00
+        db $07,$FC,$00,$03,$FC,$00,$01,$FC,$00,$01,$FC,$00
+        db $00,$00,$00,$00,$78,$00,$00,$FC,$00,$00,$FE,$00
+        db $01,$FA,$00,$01,$FA,$00,$03,$FE,$00,$03,$FC,$00
+        db $03,$FD,$00,$03,$77,$00,$03,$8F,$00,$07,$FF,$00
+        db $03,$FE,$00,$01,$FE,$00,$00,$FE,$00,$00,$FE,$00
+        db $00,$00,$00,$00,$3C,$00,$00,$7E,$00,$00,$7F,$00
+        db $00,$FD,$00,$00,$FD,$00,$01,$FF,$00,$01,$FE,$00
+        db $01,$FE,$80,$01,$BB,$80,$01,$C7,$80,$03,$FF,$80
+        db $01,$FF,$00,$00,$FF,$00,$00,$7F,$00,$00,$7F,$00
+        db $00,$00,$00,$00,$1E,$00,$00,$3F,$00,$00,$3F,$80
+        db $00,$7E,$80,$00,$7E,$80,$00,$FF,$80,$00,$FF,$00
+        db $00,$FF,$40,$00,$DD,$C0,$00,$E3,$C0,$01,$FF,$C0
+        db $00,$FF,$80,$00,$7F,$80,$00,$3F,$80,$00,$3F,$80
+        db $00,$00,$00,$00,$0F,$00,$00,$1F,$80,$00,$1F,$C0
+        db $00,$3F,$40,$00,$3F,$40,$00,$7F,$C0,$00,$7F,$80
+        db $00,$7F,$A0,$00,$6E,$E0,$00,$71,$E0,$00,$FF,$E0
+        db $00,$7F,$C0,$00,$3F,$C0,$00,$1F,$C0,$00,$1F,$C0
+        db $00,$00,$00,$00,$07,$80,$00,$0F,$C0,$00,$0F,$E0
+        db $00,$1F,$A0,$00,$1F,$A0,$00,$3F,$E0,$00,$3F,$C0
+        db $00,$3F,$D0,$00,$37,$70,$00,$38,$F0,$00,$7F,$F0
+        db $00,$3F,$E0,$00,$1F,$E0,$00,$0F,$E0,$00,$0F,$E0
 
-Side2Mask:
-        db $FF,$FF
-        db $FC,$3F
-        db $F8,$1F
-        db $F8,$0F
-        db $F0,$0F
-        db $F0,$0F
-        db $E0,$07
-        db $E0,$03
-        db $E0,$07
-        db $E0,$07
-        db $E0,$07
-        db $C0,$07
-        db $E0,$0F
-        db $F0,$0F
-        db $F8,$0F
-        db $F8,$0F
-Side2Pixels:
-        db $00,$00
-        db $03,$C0
-        db $07,$E0
-        db $07,$F0
-        db $0F,$D0
-        db $0F,$D0
-        db $1F,$F0
-        db $1F,$E0
-        db $1F,$E8
-        db $1B,$B8
-        db $1C,$78
-        db $3F,$F8
-        db $1F,$F0
-        db $0F,$F0
-        db $07,$F0
-        db $07,$F0
 
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
@@ -485,10 +604,16 @@ RailingPositions:
 ScrollRow:
         db 0
 TokiX:
-        db 2                   ; horizontal byte column (pixel X = TokiX*8)
+        db 16                  ; horizontal pixel coordinate
 TokiMode:
         db 0                   ; 0 = confirmed front start sprite, 1 = side view
 TokiFrame:
         db 0                   ; 0 = side frame 25, 1 = side frame 41
+TokiPhase:
+        db 0
+TokiByteX:
+        db 2
+PhaseOffsets:
+        dw 0,48,96,144,192,240,288,336
 
         SAVESNA "tokitori.sna",Start
