@@ -134,7 +134,7 @@ WalkRight:
         ld a,8
         ld (TokiSteps),a
 .WalkPixel:
-        call WaitAnimationFrame
+        call WaitWalkFrame
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
         ld a,(TokiX)
@@ -171,7 +171,7 @@ WalkLeft:
         ld a,8
         ld (TokiSteps),a
 .WalkPixel:
-        call WaitAnimationFrame
+        call WaitWalkFrame
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
         ld a,(TokiX)
@@ -262,6 +262,16 @@ WaitAnimationFrame:
         djnz .Wait
         ret
 
+; Walking frames are held slightly longer than turning frames.
+WaitWalkFrame:
+        ld b,5
+.WalkWait:
+        ei
+        halt
+        di
+        djnz .WalkWait
+        ret
+
 WaitRelease:
 .Wait:
         ld bc,$FBFE
@@ -349,42 +359,39 @@ DrawToki:
         push hl
         call GetScreenAddress
         pop hl
-        ; Save original XOR drawn byte so ClearToki can restore the
-        ; exact background with XOR. Keep ShiftMaskBuffer untouched.
-        ; B is a temporary here; the row's BC is restored below.
-        ld a,(ix+0)             ; original screen byte
+        ; Save the exact original screen bytes. ClearToki restores them
+        ; directly, avoiding XOR-delta drift during repeated pixel movement.
+        ; B is temporary; the row's BC is restored below.
+        ld a,(ix+0)
+        ld (iy+0),a
         ld c,a
-        and (hl)                ; preserve transparent pixels
+        and (hl)
         ld b,a
         ld a,(de)
-        or b                    ; add opaque sprite pixels
+        or b
         ld (ix+0),a
-        xor c                   ; original XOR new screen byte
-        ld (iy+0),a
         inc iy
         inc hl
         inc de
         ld a,(ix+1)
+        ld (iy+0),a
         ld c,a
         and (hl)
         ld b,a
         ld a,(de)
         or b
         ld (ix+1),a
-        xor c
-        ld (iy+0),a
         inc iy
         inc hl
         inc de
         ld a,(ix+2)
+        ld (iy+0),a
         ld c,a
         and (hl)
         ld b,a
         ld a,(de)
         or b
         ld (ix+2),a
-        xor c
-        ld (iy+0),a
         inc iy
         inc hl
         inc de
@@ -628,16 +635,14 @@ ClearToki:
         push bc
         call GetScreenAddress
         pop bc
+        ; Restore the exact bytes that were under the old sprite.
         ld a,(iy+0)
-        xor (ix+0)
         ld (ix+0),a
         inc iy
         ld a,(iy+0)
-        xor (ix+1)
         ld (ix+1),a
         inc iy
         ld a,(iy+0)
-        xor (ix+2)
         ld (ix+2),a
         inc iy
         pop af
