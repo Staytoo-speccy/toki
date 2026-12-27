@@ -55,14 +55,13 @@ CheckA:
         jr MainLoop
 
 CheckP:
-        ; P = face right first; later presses move one 8-pixel step.
+        ; P starts an 8-pixel walk step. Holding P repeats steps.
         ld bc,$DFFE             ; keyboard row P O I U Y
         in a,(c)
         bit 0,a
-        jr nz,MainLoop
-        call WaitPRelease
+        jp nz,MainLoop
 
-        ; First press from the front only changes the facing direction.
+        ; Face right on the first press, then walk on that same press.
         ld a,(TokiMode)
         or a
         jr nz,.WalkRight
@@ -71,32 +70,37 @@ CheckP:
         xor a
         ld (TokiFrame),a
         call DrawToki
-        jr MainLoop
 
 .WalkRight:
-        ; One game step is eight visible 1-pixel animation steps.
+        ; Each press (or held-key repeat) moves exactly eight pixels.
         ld a,(TokiX)
         cp 224                 ; leave room for the complete 16-pixel sprite
-        jr nc,MainLoop
+        jp nc,MainLoop
         ld a,8
         ld (TokiSteps),a
 .PixelStep:
         call ClearToki
-        call DrawMap            ; restore the background at the previous position
+        call DrawMap            ; restore attributes at the previous position
         ld a,(TokiX)
         inc a
         ld (TokiX),a
         ld a,(TokiFrame)
         xor 1
-        ld (TokiFrame),a       ; alternate frame after every single pixel
+        ld (TokiFrame),a       ; alternate wing frame on every pixel
         call DrawToki
         ei
-        halt                    ; one Spectrum frame per visible pixel step
+        halt                    ; pace movement at one pixel per 50 Hz frame
         di
         ld a,(TokiSteps)
         dec a
         ld (TokiSteps),a
         jr nz,.PixelStep
+
+        ; If P is still held, immediately begin the next 8-pixel step.
+        ld bc,$DFFE
+        in a,(c)
+        bit 0,a
+        jp z,.WalkRight
         jp MainLoop
 
 WaitPRelease:
