@@ -120,29 +120,23 @@ DrawMap:
         djnz .Row
         ret
 ; ---------------------------------------------------------------------------
-; Toki - exact 16x16 opaque shape composited from GBC OAM entries 5-8.
-; The original CGB frame uses several colours. Spectrum attributes permit
-; only one INK colour per 8x8 cell, so approximate its palette by quadrant:
-; white head, yellow body, and a darker red/orange accent at lower right.
-; PAPER is preserved, so the level background remains visible around Toki.
+; Toki - exact 16x16 opaque bird silhouette composited from GBC OAM
+; entries 5-8. Toki is an oval bird with small wings, NOT a humanoid
+; head/body figure. Spectrum has one INK per 8x8 cell, so this is a restrained
+; colour approximation: a white wing/highlight area at upper-left and yellow
+; for the remaining body. PAPER is preserved around the extracted silhouette.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Top-left 8x8: BRIGHT WHITE INK.
+        ; Upper-left cell: BRIGHT WHITE INK for the wing/highlight detail.
         ld hl,$5800+6*32+2
         call SetWhiteInk
-        ; Top-right 8x8: BRIGHT WHITE INK.
+        ; The other three cells retain the bright yellow bird colour.
         ld hl,$5800+6*32+3
-        call SetWhiteInk
-        ; Bottom-left 8x8: BRIGHT YELLOW INK.
+        call SetYellowInk
         ld hl,$5800+7*32+2
         call SetYellowInk
-        ; Bottom-right 8x8: RED INK accent (nearest Spectrum shade for
-        ; the original dark orange/brown pixels in this quadrant).
         ld hl,$5800+7*32+3
-        ld a,(hl)
-        and $38                  ; preserve PAPER only
-        or $02                   ; normal RED INK
-        ld (hl),a
+        call SetYellowInk
 
         ; Exact opaque-pixel mask from the GBC composite; set INK pixels.
         ld b,48                 ; screen pixel Y
