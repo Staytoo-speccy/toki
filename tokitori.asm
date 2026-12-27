@@ -441,12 +441,10 @@ PrepareTokiSprite:
 ; Flicker-free replacement: erase and redraw each scanline in one pass.
 ; There is never a full 16-row gap with Toki missing from the screen.
 ReplaceToki:
-        ; Dizzy-style background restoration: erase the complete old sprite
-        ; from its saved XOR buffer, rebuild map attributes, then draw the
-        ; complete new sprite and save its new background mask. Never expose
-        ; a scanline-by-scanline erase/draw tear.
+        ; Restore only the old sprite's saved background and attributes.
+        ; DrawMap is deliberately NOT called here: it rewrites the entire
+        ; attribute area on every pixel step and causes visible flicker.
         call ClearToki
-        call DrawMap
         call DrawToki
         ret
 
