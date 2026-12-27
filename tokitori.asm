@@ -281,7 +281,9 @@ DrawToki:
         ld iy,16
 .LineSide:
         push bc
+        push hl                    ; GetScreenAddress uses HL; preserve mask pointer
         call GetScreenAddress
+        pop hl
         ld a,(ix+0)
         and (hl)
         ld c,a
@@ -321,7 +323,9 @@ DrawToki:
         ld iy,16
 .LineFront:
         push bc
+        push hl                    ; GetScreenAddress uses HL; preserve mask pointer
         call GetScreenAddress
+        pop hl
         ld a,(ix+0)
         and (hl)
         ld c,a
