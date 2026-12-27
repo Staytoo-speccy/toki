@@ -10,6 +10,8 @@ on:
       - main
     paths:
       - "tokitori.asm"
+      - "tools/generate_sprites.py"
+      - "sprites/*.png"
       - ".github/workflows/build-snapshot.yml"
   workflow_dispatch:
 
@@ -26,7 +28,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential make git
+          sudo apt-get install -y build-essential make git python3-pil
 
       - name: Build SjASMPlus
         run: |
@@ -35,6 +37,9 @@ jobs:
           make -C /tmp/sjasmplus -j2
           sudo make -C /tmp/sjasmplus install
           sjasmplus --version
+
+      - name: Generate Spectrum sprite data from PNG assets
+        run: python3 tools/generate_sprites.py
 
       - name: Assemble tokitori.asm
         run: sjasmplus --nologo tokitori.asm
@@ -56,7 +61,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tokitori.sna
+          git add tokitori.sna toki_sprites_generated.asm
           if git diff --cached --quiet; then
             echo "Snapshot is unchanged."
           else
