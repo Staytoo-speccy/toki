@@ -184,7 +184,7 @@ WalkLeft:
         ld (TokiWalkFrame),a
 .FrameReady:
         ld (TokiSpriteId),a
-        call DrawToki
+        call ReplaceToki
         ld a,(TokiSteps)
         dec a
         ld (TokiSteps),a
