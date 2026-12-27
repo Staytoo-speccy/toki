@@ -57,28 +57,39 @@ CheckA:
         jr MainLoop
 
 CheckP:
+        ; P/O are edge-triggered: arm only after BOTH keys are released.
+        ld bc,$DFFE
+        in a,(c)
+        and 3
+        cp 3
+        jr nz,.CheckArmed
+        ld a,1
+        ld (POArmed),a
+.CheckArmed:
+        ld a,(POArmed)
+        or a
+        jp z,MainLoop
         ld bc,$DFFE
         in a,(c)
         bit 0,a
         jr nz,CheckO
+        xor a
+        ld (POArmed),a
         ld a,(TokiFacing)
         or a
         jr z,.TurnRight
         cp 2
         jr z,.FaceRight
         call WalkRight
-        call WaitPORelease
         jp MainLoop
 .TurnRight:
         call TurnLeftToRight
-        call WaitPORelease
         jp MainLoop
 .FaceRight:
         ld a,1
         ld (TokiFacing),a
         ld a,25
         call SetSprite
-        call WaitPORelease
         jp MainLoop
 
 CheckO:
@@ -86,24 +97,23 @@ CheckO:
         in a,(c)
         bit 1,a
         jp nz,MainLoop
+        xor a
+        ld (POArmed),a
         ld a,(TokiFacing)
         cp 1
         jr z,.TurnLeft
         cp 2
         jr z,.FaceLeft
         call WalkLeft
-        call WaitPORelease
         jp MainLoop
 .TurnLeft:
         call TurnRightToLeft
-        call WaitPORelease
         jp MainLoop
 .FaceLeft:
         xor a
         ld (TokiFacing),a
         ld a,26
         call SetSprite
-        call WaitPORelease
         jp MainLoop
 
 SetSprite:
@@ -240,15 +250,6 @@ WaitAnimationFrame:
         halt
         di
         djnz .Wait
-        ret
-
-WaitPORelease:
-.Wait:
-        ld bc,$DFFE
-        in a,(c)
-        and 3
-        cp 3                    ; both P and O are released (active-low keys)
-        jr nz,.Wait
         ret
 
 WaitRelease:
@@ -674,6 +675,8 @@ TokiSpriteId:
         db 40
 TokiFacing:
         db 2                   ; 0 = left, 1 = right, 2 = front
+POArmed:
+        db 1
 TokiWalkFrame:
         db 0
 TokiMaskPtr:
