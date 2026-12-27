@@ -138,7 +138,6 @@ WalkRight:
         halt
         di
         call ClearToki
-        call DrawMap
         ld a,(TokiX)
         inc a
         ld (TokiX),a
@@ -691,6 +690,10 @@ TokiSteps:
         db 0
 SpriteUndoBuffer:
         defs 48,0
+TokiAttrBuffer:
+        defs 6,0
+TokiAttrWidth:
+        db 2
 ShiftMaskBuffer:
         defs 48,0
 ShiftPixelBuffer:
