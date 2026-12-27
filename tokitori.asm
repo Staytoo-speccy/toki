@@ -134,9 +134,7 @@ WalkRight:
         ld a,8
         ld (TokiSteps),a
 .WalkPixel:
-        ei
-        halt
-        di
+        call WaitAnimationFrame
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
         ld a,(TokiX)
@@ -173,9 +171,7 @@ WalkLeft:
         ld a,8
         ld (TokiSteps),a
 .WalkPixel:
-        ei
-        halt
-        di
+        call WaitAnimationFrame
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
         ld a,(TokiX)
@@ -649,37 +645,8 @@ ClearToki:
         dec a
         jr nz,.ClearLine
 
-        ; Restore the saved map attributes in the same XOR-background spirit.
-        ld hl,$58C0
-        ld a,(TokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld de,TokiAttrBuffer
-        ld a,(TokiAttrWidth)
-        ld b,a
-.RestoreTop:
-        ld a,(de)
-        ld (hl),a
-        inc de
-        inc hl
-        djnz .RestoreTop
-        ld hl,$58C0
-        ld a,(TokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld de,32
-        add hl,de
-        ld de,TokiAttrBuffer+3
-        ld a,(TokiAttrWidth)
-        ld b,a
-.RestoreBottom:
-        ld a,(de)
-        ld (hl),a
-        inc de
-        inc hl
-        djnz .RestoreBottom
+        ; Restore attributes at the saved old X position before redrawing.
+        call RestoreTokiAttributes
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
