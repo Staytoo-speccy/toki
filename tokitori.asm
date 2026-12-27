@@ -93,14 +93,10 @@ CheckP:
         ld a,(TokiX)
         inc a
         ld (TokiX),a
-        ; Keep each wing pose for four 50 Hz frames (four pixel steps).
-        ; The pixel position still advances on every frame.
-        and 3
-        jr nz,.KeepWalkFrame
+        ; Alternate the two original right-walk poses on every pixel step.
         ld a,(TokiFrame)
         xor 1
         ld (TokiFrame),a
-.KeepWalkFrame:
         call DrawToki
         ld a,(TokiSteps)
         dec a
