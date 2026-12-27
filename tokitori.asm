@@ -65,6 +65,7 @@ CheckP:
         cp 30                  ; keep the complete 16-pixel sprite on-screen
         jr nc,MainLoop
         call ClearToki
+        call DrawMap            ; restore terrain attributes under old Toki
         ld a,(TokiX)
         inc a
         ld (TokiX),a
@@ -158,10 +159,10 @@ DrawMap:
         ret
 ; ---------------------------------------------------------------------------
 ; Toki - exact 16x16 monochrome start sprite supplied and confirmed by the user.
-; White pixels are drawn with BRIGHT WHITE INK. Black pixels in the reference
-; are transparent cut-outs; at the starting position the underlying map PAPER
-; is black, so the eyes/details appear black without changing the map colours.
-; The mask preserves every pixel outside the white sprite.
+; Bright source pixels are white; dark-brown source pixels are black details.
+; ZX Spectrum uses PAPER for those black pixels, so the four 8x8 attribute
+; cells occupied by Toki use black PAPER + BRIGHT WHITE INK. DrawMap restores
+; the terrain attributes after Toki moves away.
 ; ---------------------------------------------------------------------------
 DrawToki:
         ; Attribute cells follow the current horizontal byte position.
@@ -172,9 +173,7 @@ DrawToki:
         add hl,de
         ld b,2
 .TopAttr:
-        ld a,(hl)
-        and $38
-        or $47
+        ld a,$47               ; black PAPER, BRIGHT WHITE INK
         ld (hl),a
         inc hl
         djnz .TopAttr
@@ -325,18 +324,22 @@ TokiPixels:
 
 ; Exact side-facing walking frames extracted from the original 16x16 PNGs.
 ; Dark outline/detail pixels are transparent cut-outs against the black bitmap.
+; Exact monochrome conversions of sprites/25_side_right_1.png and
+; sprites/41_side_right_2.png. Opaque light pixels become white; the dark
+; brown pixels inside the body become black PAPER pixels, so the wing detail
+; visibly changes between these two frames. Transparent pixels preserve map.
 Side1Mask:
         db $FF,$FF
         db $FC,$3F
         db $F8,$1F
         db $F8,$0F
         db $F0,$0F
-        db $F0,$2F
-        db $E0,$2F
-        db $E0,$1F
-        db $E0,$17
-        db $E4,$47
-        db $E3,$87
+        db $F0,$0F
+        db $E0,$07
+        db $E0,$03
+        db $E0,$07
+        db $E0,$07
+        db $E0,$07
         db $C0,$07
         db $E0,$0F
         db $F0,$0F
@@ -365,13 +368,13 @@ Side2Mask:
         db $FC,$3F
         db $F8,$1F
         db $F8,$0F
-        db $F0,$2F
-        db $F0,$2F
-        db $E0,$0F
-        db $E0,$1F
-        db $E0,$17
-        db $E4,$47
-        db $E3,$87
+        db $F0,$0F
+        db $F0,$0F
+        db $E0,$07
+        db $E0,$03
+        db $E0,$07
+        db $E0,$07
+        db $E0,$07
         db $C0,$07
         db $E0,$0F
         db $F0,$0F
