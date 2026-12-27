@@ -247,6 +247,7 @@ WaitPORelease:
         ld bc,$DFFE
         in a,(c)
         and 3
+        cp 3                    ; both P and O are released (active-low keys)
         jr nz,.Wait
         ret
 
