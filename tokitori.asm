@@ -97,21 +97,23 @@ DrawToki:
         ld iy,16
 .Line:
         push bc
-        push de
         call GetScreenAddress
         ld a,(ix+0)
         and (hl)
-        or (de)
+        ld c,a
+        ld a,(de)
+        or c
         ld (ix+0),a
         inc hl
         inc de
         ld a,(ix+1)
         and (hl)
-        or (de)
+        ld c,a
+        ld a,(de)
+        or c
         ld (ix+1),a
         inc hl
         inc de
-        pop de
         pop bc
         inc b
         dec iy
