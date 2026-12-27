@@ -1,5 +1,9 @@
 name: Build ZX Spectrum snapshot
 
+concurrency:
+  group: tokitori-snapshot-main
+  cancel-in-progress: true
+
 on:
   push:
     branches:
