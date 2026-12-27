@@ -87,9 +87,14 @@ CheckP:
         ld a,(TokiX)
         inc a
         ld (TokiX),a
+        ; Keep each wing pose for four 50 Hz frames (four pixel steps).
+        ; Switching every pixel made the bird flicker instead of walk.
+        and 3
+        jr nz,.KeepWalkFrame
         ld a,(TokiFrame)
         xor 1
-        ld (TokiFrame),a       ; alternate wing frame on every pixel
+        ld (TokiFrame),a
+.KeepWalkFrame:
         call DrawToki
         ei
         halt                    ; pace movement at one pixel per 50 Hz frame
