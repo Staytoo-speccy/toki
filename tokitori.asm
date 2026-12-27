@@ -74,27 +74,24 @@ DrawMap:
         ld de,Map
         add hl,de
         ld de,$5800
-        ld c,24
+        ld b,24
 .Row:
+        push bc
         ld b,32
 .Col:
         ld a,(hl)
         inc hl
         sub '0'
-        ld e,a
+        ld c,a
         add a,a
         add a,a
         add a,a
-        or e
+        or c                      ; PAPER and INK same colour
         ld (de),a
         inc de
         djnz .Col
-        ; restore destination high byte: linear attribute address
-        ld a,d
-        add a,0
-        ld d,a
-        dec c
-        jr nz,.Row
+        pop bc
+        djnz .Row
         ret
 
 Map:
@@ -136,4 +133,8 @@ ScrollRow:
 
 MapEnd:
         ASSERT MapEnd-Map=1024
+
+ScrollRow:
+        db 0
+
         SAVESNA "tokitori.sna",Start
