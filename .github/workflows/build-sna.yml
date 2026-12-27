@@ -1,10 +1,6 @@
-name: Build ZX Spectrum snapshot
+name: Manual snapshot artifact (no repository commit)
 
 on:
-  push:
-    paths:
-      - "tokitori.asm"
-      - ".github/workflows/build-sna.yml"
   workflow_dispatch:
 
 permissions:
