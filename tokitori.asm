@@ -2,8 +2,10 @@
 ; Each map character is one 8x8 tile:
 ; 0=dark forest/background, 1=water, 2=earth/rock, 4=grass, 5=ladder, 6=log (bright red).
 ; Flowers are foreground sprites: drawn AFTER Toki so they can cover him.
-; Toki is redrawn as a clean front-facing 16x16 character from the GBC reference.
-; Flat Spectrum colours only: white head and yellow body, no shading.
+; Toki sprite shape is extracted from the original BGB save state.
+; BESS metadata locates VRAM at the exact offset; OAM entries 5-8 form
+; the four overlapping 8x16 objects that compose the standing player frame.
+; The mask below is the true composite silhouette, not a hand-drawn substitute.
 
         DEVICE ZXSPECTRUM48
         ORG $8000
@@ -118,11 +120,10 @@ DrawMap:
         djnz .Row
         ret
 ; ---------------------------------------------------------------------------
-; Toki - clean front-facing, flat-colour Spectrum sprite.
-; The original GBC frame is represented by four overlapping 8x16 OAM objects.
-; Rebuilt here as a crisp 16x16 two-colour character in the Dizzy/Towdie style:
-; white head and yellow body, with no shading. Black eye pixels are transparent
-; and therefore show through against the level's dark background.
+; Toki - original standing frame reconstructed from GBC VRAM/OAM.
+; Composite order: OAM 5,6,7,8; 8x16 objects, transparent pixels allow
+; lower-priority objects to show through. Spectrum rendering uses flat
+; white upper half and yellow lower half, in the requested Dizzy/Towdie style.
 ; ---------------------------------------------------------------------------
 DrawToki:
         ; Top two attribute cells: BRIGHT WHITE INK, preserve PAPER.
@@ -205,40 +206,40 @@ GetScreenAddress:
 
 ; One row per pixel row; two bytes per row (left and right halves).
 TokiMask:
+        db $FF,$FF
+        db $FC,$3F
         db $F8,$1F
-        db $E0,$07
-        db $C0,$03
-        db $80,$01
-        db $88,$11
-        db $80,$01
-        db $C0,$03
+        db $F0,$1F
         db $F0,$0F
-        db $F8,$1F
-        db $E0,$07
-        db $C0,$03
-        db $C0,$03
-        db $E0,$07
         db $F0,$0F
-        db $F3,$CF
-        db $E3,$C7
+        db $E0,$07
+        db $C0,$07
+        db $E0,$07
+        db $E0,$07
+        db $E0,$07
+        db $E0,$03
+        db $F0,$07
+        db $F0,$0F
+        db $F0,$1F
+        db $F0,$1F
 
 TokiPixels:
+        db $00,$00
+        db $03,$C0
         db $07,$E0
-        db $1F,$F8
-        db $3F,$FC
-        db $7F,$FE
-        db $77,$EE
-        db $7F,$FE
-        db $3F,$FC
+        db $0F,$E0
         db $0F,$F0
-        db $07,$E0
-        db $1F,$F8
-        db $3F,$FC
-        db $3F,$FC
-        db $1F,$F8
         db $0F,$F0
-        db $0C,$30
-        db $1C,$38
+        db $1F,$F8
+        db $3F,$F8
+        db $1F,$F8
+        db $1F,$F8
+        db $1F,$F8
+        db $1F,$FC
+        db $0F,$F8
+        db $0F,$F0
+        db $0F,$E0
+        db $0F,$E0
 
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
