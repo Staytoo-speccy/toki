@@ -2,7 +2,7 @@
 ; Each map character is one 8x8 tile:
 ; 0=dark forest/background, 1=water, 2=earth/rock, 4=grass, 5=ladder, 6=log (bright red).
 ; Flowers are foreground sprites: drawn AFTER Toki so they can cover him.
-; Deliberately uses PAPER-only colour blocks: no game graphics or sprites.
+; Toki sprite is extracted from the original Game Boy BGB save state.
 ; Source: tile IDs and attributes from the original BGB save state.
 
         DEVICE ZXSPECTRUM48
@@ -33,6 +33,7 @@ MainLoop:
         dec a
         ld (ScrollRow),a
         call DrawMap
+        call DrawToki
         jr MainLoop
 
 CheckA:
@@ -64,20 +65,22 @@ WaitRelease:
         ret
 
 
-; Masked white 16x16 Toki test sprite at pixel (16,48).
+; Original Game Boy Toki sprite, extracted from BGB save-state VRAM/OAM.
+; 16x16 monochrome yellow conversion. Each row has two bitmap bytes.
+; Mask bit 1 preserves the background; data bit 1 draws yellow INK.
+; Screen position: pixel (16,48), matching map columns 3-4 / rows 7-8.
+
 DrawToki:
+        ; Set yellow INK (BRIGHT) in the four 8x8 attribute cells.
         ld hl,$5800+6*32+2
-        ld de,TokiSavedAttrs
         ld b,2
 .AttrRow:
         push bc
         ld b,2
 .AttrCol:
         ld a,(hl)
-        ld (de),a
-        inc de
-        and $38
-        or 7
+        and $38                 ; preserve PAPER
+        or $46                  ; BRIGHT yellow INK
         ld (hl),a
         inc hl
         djnz .AttrCol
@@ -85,24 +88,35 @@ DrawToki:
         add hl,bc
         pop bc
         djnz .AttrRow
-        ld b,48
-        ld c,2
-        ld hl,TokiSprite
-        ld d,16
+
+        ; Apply masked sprite: bitmap = (background AND mask) OR pixels.
+        ld b,48                  ; pixel Y
+        ld c,2                   ; byte X (16 pixels from left)
+        ld hl,TokiMask
+        ld de,TokiPixels
+        ld iy,16
 .Line:
         push bc
         push de
         call GetScreenAddress
-        ld a,(hl)
+        ld a,(ix+0)
+        and (hl)
+        or (de)
         ld (ix+0),a
         inc hl
-        ld a,(hl)
+        inc de
+        ld a,(ix+1)
+        and (hl)
+        or (de)
         ld (ix+1),a
         inc hl
+        inc de
         pop de
         pop bc
         inc b
-        dec d
+        dec iy
+        ld a,iyl
+        or a
         jr nz,.Line
         ret
 
@@ -129,27 +143,43 @@ GetScreenAddress:
         pop ix
         ret
 
-TokiSavedAttrs:
-        ds 4,0
+; AND masks: 0 clears an opaque sprite pixel, 1 preserves background.
+TokiMask:
+        db $FF,$FF
+        db $FC,$3F
+        db $F8,$1F
+        db $F0,$1F
+        db $F0,$0F
+        db $F0,$0F
+        db $E0,$07
+        db $C0,$07
+        db $E0,$07
+        db $E0,$07
+        db $E0,$07
+        db $E0,$03
+        db $F0,$07
+        db $F0,$0F
+        db $F0,$1F
+        db $F0,$1F
 
-; Opaque white pixels (1 bits); transparent pixels remain background.
-TokiSprite:
-        db $01,$80
-        db $07,$E0
-        db $0F,$F0
-        db $1F,$F8
-        db $3F,$FC
-        db $3F,$FC
-        db $7F,$FE
-        db $7F,$FE
-        db $7F,$FE
-        db $7F,$FE
-        db $3F,$FC
-        db $3F,$FC
-        db $1F,$F8
-        db $0F,$F0
-        db $07,$E0
+; Yellow opaque pixels from original GB tiles 0/2/4/6, composited by OAM priority.
+TokiPixels:
+        db $00,$00
         db $03,$C0
+        db $07,$E0
+        db $0F,$E0
+        db $0F,$F0
+        db $0F,$F0
+        db $1F,$F8
+        db $3F,$F8
+        db $1F,$F8
+        db $1F,$F8
+        db $1F,$F8
+        db $1F,$FC
+        db $0F,$F8
+        db $0F,$F0
+        db $0F,$E0
+        db $0F,$E0
 
 DrawMap:
         ; HL = Map + ScrollRow*32; IX = matching LayerMap row
