@@ -437,6 +437,7 @@ ReplaceToki:
         push af
 
         ; Remove this scanline at its OLD byte position.
+        push iy
         ld a,(OldTokiByteX)
         ld c,a
         push bc
@@ -454,6 +455,7 @@ ReplaceToki:
         xor (ix+2)
         ld (ix+2),a
         inc iy
+        pop iy
 
         ; Immediately draw the matching NEW scanline at the new position.
         ld a,(TokiByteX)
@@ -471,8 +473,9 @@ ReplaceToki:
         ld c,a
         ld a,(ix+0)
         xor c
-        ld (iy-3),a
+        ld (iy+0),a
         ld (ix+0),c
+        inc iy
         inc hl
         inc de
         ld a,(ix+1)
@@ -483,8 +486,9 @@ ReplaceToki:
         ld c,a
         ld a,(ix+1)
         xor c
-        ld (iy-2),a
+        ld (iy+0),a
         ld (ix+1),c
+        inc iy
         inc hl
         inc de
         ld a,(ix+2)
@@ -495,7 +499,7 @@ ReplaceToki:
         ld c,a
         ld a,(ix+2)
         xor c
-        ld (iy-1),a
+        ld (iy+0),a
         ld (ix+2),c
         inc iy
         inc hl
