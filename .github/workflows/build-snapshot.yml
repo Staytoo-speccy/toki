@@ -27,6 +27,7 @@ jobs:
       - name: Build SjASMPlus
         run: |
           git clone --depth 1 --branch v1.24.1 https://github.com/z00m128/sjasmplus.git /tmp/sjasmplus
+          git -C /tmp/sjasmplus submodule update --init --recursive
           make -C /tmp/sjasmplus -j2
           sudo make -C /tmp/sjasmplus install
           sjasmplus --version
