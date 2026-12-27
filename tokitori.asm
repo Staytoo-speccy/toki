@@ -55,33 +55,45 @@ CheckA:
         jr MainLoop
 
 CheckP:
-        ; P = walk right. One key press advances exactly one pixel.
+        ; P = face right first; later presses move one 8-pixel step.
         ld bc,$DFFE             ; keyboard row P O I U Y
         in a,(c)
         bit 0,a
         jr nz,MainLoop
         call WaitPRelease
+
+        ; First press from the front only changes the facing direction.
+        ld a,(TokiMode)
+        or a
+        jr nz,.WalkRight
+        ld a,1
+        ld (TokiMode),a
+        xor a
+        ld (TokiFrame),a
+        call DrawToki
+        jr MainLoop
+
+.WalkRight:
+        ; One game step is eight visible 1-pixel animation steps.
         ld a,(TokiX)
-        cp 224                 ; keep the complete 16-pixel sprite on-screen
+        cp 224                 ; leave room for the complete 16-pixel sprite
         jr nc,MainLoop
+        ld a,8
+        ld (TokiSteps),a
+.PixelStep:
         call ClearToki
-        call DrawMap            ; restore terrain attributes under old Toki
+        call DrawMap            ; restore the background at the previous position
         ld a,(TokiX)
         inc a
         ld (TokiX),a
-        ld a,(TokiMode)
-        or a
-        jr nz,.ToggleFrame
-        ld a,1
-        ld (TokiMode),a
-        xor a                  ; first step uses side frame 1
-        jr .StoreFrame
-.ToggleFrame:
         ld a,(TokiFrame)
         xor 1
-.StoreFrame:
-        ld (TokiFrame),a
+        ld (TokiFrame),a       ; alternate frame after every single pixel
         call DrawToki
+        ld a,(TokiSteps)
+        dec a
+        ld (TokiSteps),a
+        jr nz,.PixelStep
         jr MainLoop
 
 WaitPRelease:
@@ -613,6 +625,8 @@ TokiPhase:
         db 0
 TokiByteX:
         db 2
+TokiSteps:
+        db 0
 PhaseOffsets:
         dw 0,48,96,144,192,240,288,336
 
