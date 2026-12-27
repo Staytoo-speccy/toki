@@ -125,9 +125,9 @@ DrawMap:
 ; head/body figure. Spectrum has one INK per 8x8 cell, so this is a restrained
 ; colour approximation: a white wing/highlight area at upper-left and yellow
 ; for the remaining body. PAPER is preserved around the extracted silhouette.
-; Toki - exact 16x16 silhouette extracted from the original GBC
-; VRAM/OAM composite. Render as a single WHITE 1bpp sprite on Spectrum.
-; No attempt is made to reproduce Game Boy colours.
+; Toki - exact alpha silhouette from sprites/40_front_surprised.png.
+; Original 16x16 pixels are converted to a monochrome Spectrum sprite.
+; Transparent pixels preserve the level bitmap; opaque pixels are white.
 ; ---------------------------------------------------------------------------
 DrawToki:
         ; Set BRIGHT WHITE INK in all four 8x8 attribute cells.
@@ -210,40 +210,40 @@ GetScreenAddress:
 
 ; One row per pixel row; two bytes per row (left and right halves).
 TokiMask:
-        db $FF,$FF
-        db $FC,$3F
-        db $F8,$1F
-        db $F0,$1F
-        db $F0,$0F
-        db $F0,$0F
-        db $E0,$07
-        db $C0,$07
-        db $E0,$07
-        db $E0,$07
-        db $E0,$07
-        db $E0,$03
-        db $F0,$07
-        db $F0,$0F
-        db $F0,$1F
-        db $F0,$1F
+        db $FC,$3F       ; row 0
+        db $F8,$1F       ; row 1
+        db $F8,$1F       ; row 2
+        db $F0,$0F       ; row 3
+        db $80,$01       ; row 4
+        db $00,$00       ; row 5
+        db $00,$00       ; row 6
+        db $00,$00       ; row 7
+        db $A0,$05       ; row 8
+        db $E0,$07       ; row 9
+        db $E0,$07       ; row 10
+        db $F0,$0F       ; row 11
+        db $F0,$0F       ; row 12
+        db $E0,$07       ; row 13
+        db $C0,$03       ; row 14
+        db $C1,$83       ; row 15
 
 TokiPixels:
-        db $00,$00
         db $03,$C0
         db $07,$E0
-        db $0F,$E0
+        db $07,$E0
+        db $0F,$F0
+        db $7F,$FE
+        db $FF,$FF
+        db $FF,$FF
+        db $FF,$FF
+        db $5F,$FA
+        db $1F,$F8
+        db $1F,$F8
         db $0F,$F0
         db $0F,$F0
         db $1F,$F8
-        db $3F,$F8
-        db $1F,$F8
-        db $1F,$F8
-        db $1F,$F8
-        db $1F,$FC
-        db $0F,$F8
-        db $0F,$F0
-        db $0F,$E0
-        db $0F,$E0
+        db $3F,$FC
+        db $3E,$7C
 
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
