@@ -57,70 +57,200 @@ CheckA:
         jr MainLoop
 
 CheckP:
-        ; P starts an 8-pixel walk step. Holding P repeats steps.
-        ld bc,$DFFE             ; keyboard row P O I U Y
+        ld bc,$DFFE
         in a,(c)
         bit 0,a
-        jp nz,MainLoop
-
-        ; First P press erases the old front sprite, then only turns.
-        ld a,(TokiMode)
+        jr nz,CheckO
+        ld a,(TokiFacing)
         or a
-        jr nz,.WalkRight
-        call ClearToki
+        jr z,.TurnRight
+        cp 2
+        jr z,.FaceRight
+        call WalkRight
+        call WaitPORelease
+        jp MainLoop
+.TurnRight:
+        call TurnLeftToRight
+        call WaitPORelease
+        jp MainLoop
+.FaceRight:
         ld a,1
-        ld (TokiMode),a
-        xor a
-        ld (TokiFrame),a
-        call DrawToki
-        call WaitPRelease         ; don't treat a held P as a second press
+        ld (TokiFacing),a
+        ld a,25
+        call SetSprite
+        call WaitPORelease
         jp MainLoop
 
-.WalkRight:
-        ; Each press (or held-key repeat) moves exactly eight pixels.
+CheckO:
+        ld bc,$DFFE
+        in a,(c)
+        bit 1,a
+        jp nz,MainLoop
+        ld a,(TokiFacing)
+        cp 1
+        jr z,.TurnLeft
+        cp 2
+        jr z,.FaceLeft
+        call WalkLeft
+        call WaitPORelease
+        jp MainLoop
+.TurnLeft:
+        call TurnRightToLeft
+        call WaitPORelease
+        jp MainLoop
+.FaceLeft:
+        xor a
+        ld (TokiFacing),a
+        ld a,26
+        call SetSprite
+        call WaitPORelease
+        jp MainLoop
+
+SetSprite:
+        ld (TokiSpriteId),a
+        call ClearToki
+        call DrawMap
+        call DrawToki
+        ret
+
+WalkRight:
         ld a,(TokiX)
-        cp 224                 ; leave room for the complete 16-pixel sprite
-        jp nc,MainLoop
+        cp 224
+        ret nc
+        ld a,1
+        ld (TokiFacing),a
+        xor a
+        ld (TokiWalkFrame),a
         ld a,8
         ld (TokiSteps),a
-.PixelStep:
-        ; Synchronize the whole update to the start of a 50 Hz frame.
-        ; HALT returns after the ROM interrupt handler has run.
+.WalkPixel:
         ei
         halt
         di
-        call ClearToki          ; restore old sprite pixels
-        call DrawMap             ; rebuild clean map attributes; no stale colour cells
+        call ClearToki
+        call DrawMap
         ld a,(TokiX)
         inc a
         ld (TokiX),a
-        ; Alternate the two original right-walk poses on every pixel step.
-        ld a,(TokiFrame)
-        xor 1
-        ld (TokiFrame),a
+        ld a,(TokiWalkFrame)
+        cp 6
+        jr nc,.FrameReady
+        inc a
+        ld (TokiWalkFrame),a
+.FrameReady:
+        add a,26
+        ld (TokiSpriteId),a
         call DrawToki
         ld a,(TokiSteps)
         dec a
         ld (TokiSteps),a
-        jr nz,.PixelStep
+        jr nz,.WalkPixel
+        call SetIdleRight
+        ret
 
-        ; If P is still held, immediately begin the next 8-pixel step.
-        ld bc,$DFFE
-        in a,(c)
-        bit 0,a
-        jp z,.WalkRight
-        jp MainLoop
+WalkLeft:
+        ld a,(TokiX)
+        cp 8
+        ret c
+        jr z,.AtLeftEdge
+        xor a
+        ld (TokiFacing),a
+        ld (TokiWalkFrame),a
+        ld a,8
+        ld (TokiSteps),a
+.WalkPixel:
+        ei
+        halt
+        di
+        call ClearToki
+        call DrawMap
+        ld a,(TokiX)
+        dec a
+        ld (TokiX),a
+        ld a,(TokiWalkFrame)
+        cp 6
+        jr nc,.FrameReady
+        inc a
+        ld (TokiWalkFrame),a
+.FrameReady:
+        ld (TokiSpriteId),a
+        call DrawToki
+        ld a,(TokiSteps)
+        dec a
+        ld (TokiSteps),a
+        jr nz,.WalkPixel
+        call SetIdleLeft
+        ret
+.AtLeftEdge:
+        ret
 
-WaitPRelease:
+SetIdleRight:
+        ld a,25
+        jp SetSprite
+SetIdleLeft:
+        ld a,26
+        jp SetSprite
+
+TurnRightToLeft:
+        xor a
+        ld (TokiFacing),a
+        ld a,12
+        call ShowTurnFrame
+        ld a,11
+        call ShowTurnFrame
+        ld a,10
+        call ShowTurnFrame
+        ld a,9
+        call ShowTurnFrame
+        ld a,8
+        call ShowTurnFrame
+        ld a,7
+        call ShowTurnFrame
+        ld a,26
+        jp SetSprite
+
+TurnLeftToRight:
+        ld a,1
+        ld (TokiFacing),a
+        ld a,7
+        call ShowTurnFrame
+        ld a,8
+        call ShowTurnFrame
+        ld a,9
+        call ShowTurnFrame
+        ld a,10
+        call ShowTurnFrame
+        ld a,11
+        call ShowTurnFrame
+        ld a,12
+        call ShowTurnFrame
+        ld a,25
+        jp SetSprite
+
+ShowTurnFrame:
+        push af
+        call WaitAnimationFrame
+        pop af
+        jp SetSprite
+
+WaitAnimationFrame:
+        ld b,3
+.Wait:
+        ei
+        halt
+        di
+        djnz .Wait
+        ret
+
+WaitPORelease:
 .Wait:
         ld bc,$DFFE
         in a,(c)
-        bit 0,a
-        jr z,.Wait
+        and 3
+        jr nz,.Wait
         ret
 
 WaitRelease:
-        ; Wait until both Q and A are released, avoiding rapid repeat.
 .Wait:
         ld bc,$FBFE
         in a,(c)
@@ -192,7 +322,6 @@ DrawMap:
 ; the terrain attributes after Toki moves away.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Remember byte X and pixel phase for the matching erase operation.
         ld a,(TokiX)
         ld c,a
         and 7
@@ -203,23 +332,30 @@ DrawToki:
         srl a
         ld (TokiByteX),a
 
-        ; Save OLD XOR NEW for every byte changed by the masked sprite draw.
-        ld iy,SpriteUndoBuffer
-        ld a,(TokiMode)
-        or a
-        jp z,.Front
-        ld a,(TokiFrame)
-        or a
-        jr nz,.Side2
-        ld hl,Side1MaskShifted
-        ld de,Side1PixelsShifted
-        jr .SideSelected
-.Side2:
-        ld hl,Side2MaskShifted
-        ld de,Side2PixelsShifted
-.SideSelected:
-        push hl
-        push de
+        ld a,(TokiSpriteId)
+        dec a
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,SpriteMaskPointers
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        ld (TokiMaskPtr),de
+
+        ld a,(TokiSpriteId)
+        dec a
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,SpritePixelPointers
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        ld (TokiPixelPtr),de
+
         ld a,(TokiPhase)
         add a,a
         ld l,a
@@ -229,18 +365,20 @@ DrawToki:
         ld c,(hl)
         inc hl
         ld b,(hl)
-        pop hl
+        ld hl,(TokiMaskPtr)
         add hl,bc
         push hl
-        pop de
-        pop hl
+        ld hl,(TokiPixelPtr)
         add hl,bc
+        ex de,hl
+        pop hl
 
+        ld iy,SpriteUndoBuffer
         ld a,(TokiByteX)
         ld c,a
         ld b,48
         ld a,16
-.LineSide:
+.Line:
         push af
         push bc
         push hl
@@ -289,61 +427,45 @@ DrawToki:
         pop af
         inc b
         dec a
-        jr nz,.LineSide
+        jr nz,.Line
+        call SetTokiAttributes
         ret
 
-.Front:
-        ld hl,TokiMask
-        ld de,TokiPixels
+SetTokiAttributes:
+        ld hl,$58C0
         ld a,(TokiByteX)
-        ld c,a
-        ld b,48
-        ld a,16
-.LineFront:
-        push af
-        push bc
+        ld e,a
+        ld d,0
+        add hl,de
         push hl
-        call GetScreenAddress
-        pop hl
-        ld a,(ix+0)
-        and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+0)
-        xor c
-        ld (iy+0),a
-        ld (ix+0),c
-        inc iy
-        inc hl
-        inc de
-        ld a,(ix+1)
-        and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+1)
-        xor c
-        ld (iy+0),a
-        ld (ix+1),c
-        inc iy
-        inc hl
-        inc de
-        ; Front sprite occupies two bytes; the third saved delta is zero.
-        ld (iy+0),0
-        inc iy
-        pop bc
-        pop af
+        ld b,2
+        ld a,(TokiPhase)
+        or a
+        jr z,.TopReady
         inc b
-        dec a
-        jr nz,.LineFront
+.TopReady:
+        ld a,$47
+.Top:
+        ld (hl),a
+        inc hl
+        djnz .Top
+        pop hl
+        ld de,32
+        add hl,de
+        ld b,2
+        ld a,(TokiPhase)
+        or a
+        jr z,.BottomReady
+        inc b
+.BottomReady:
+        ld a,$47
+.Bottom:
+        ld (hl),a
+        inc hl
+        djnz .Bottom
         ret
 
 ClearToki:
-        ; Dizzy-style erase: XOR the saved OLD^NEW deltas back into the
-        ; exact screen addresses occupied by the previous Toki image.
         ld a,(TokiByteX)
         ld c,a
         ld b,48
@@ -370,7 +492,6 @@ ClearToki:
         inc b
         dec a
         jr nz,.ClearLine
-
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
@@ -577,9 +698,6 @@ Side2PixelsShifted:
         db $00,$3F,$E0,$00,$1F,$E0,$00,$0F,$E0,$00,$0F,$E0
 
 
-PhaseOffsets:
-        dw 0,48,96,144,192,240,288,336
-
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','0','0','2'
@@ -670,10 +788,16 @@ ScrollRow:
         db 0
 TokiX:
         db 16                  ; horizontal pixel coordinate
-TokiMode:
-        db 0                   ; 0 = confirmed front start sprite, 1 = side view
-TokiFrame:
-        db 0                   ; 0 = side frame 25, 1 = side frame 41
+TokiSpriteId:
+        db 40
+TokiFacing:
+        db 2                   ; 0 = left, 1 = right, 2 = front
+TokiWalkFrame:
+        db 0
+TokiMaskPtr:
+        dw 0
+TokiPixelPtr:
+        dw 0
 TokiPhase:
         db 0
 TokiByteX:
@@ -682,4 +806,5 @@ TokiSteps:
         db 0
 SpriteUndoBuffer:
         defs 48,0
+        INCLUDE "toki_sprites_generated.asm"
         SAVESNA "tokitori.sna",Start
