@@ -125,18 +125,32 @@ DrawMap:
 ; head/body figure. Spectrum has one INK per 8x8 cell, so this is a restrained
 ; colour approximation: a white wing/highlight area at upper-left and yellow
 ; for the remaining body. PAPER is preserved around the extracted silhouette.
+; Toki - exact 16x16 silhouette extracted from the original GBC
+; VRAM/OAM composite. Render as a single WHITE 1bpp sprite on Spectrum.
+; No attempt is made to reproduce Game Boy colours.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Upper-left cell: BRIGHT WHITE INK for the wing/highlight detail.
+        ; Set BRIGHT WHITE INK in all four 8x8 attribute cells.
+        ; Preserve each cell's PAPER so the level background remains visible.
         ld hl,$5800+6*32+2
-        call SetWhiteInk
-        ; The other three cells retain the bright yellow bird colour.
-        ld hl,$5800+6*32+3
-        call SetYellowInk
+        ld b,2
+.TopAttr:
+        ld a,(hl)
+        and $38
+        or $47
+        ld (hl),a
+        inc hl
+        djnz .TopAttr
+
         ld hl,$5800+7*32+2
-        call SetYellowInk
-        ld hl,$5800+7*32+3
-        call SetYellowInk
+        ld b,2
+.BottomAttr:
+        ld a,(hl)
+        and $38
+        or $47
+        ld (hl),a
+        inc hl
+        djnz .BottomAttr
 
         ; Exact opaque-pixel mask from the GBC composite; set INK pixels.
         ld b,48                 ; screen pixel Y
@@ -169,20 +183,6 @@ DrawToki:
         ld a,iyl
         or a
         jr nz,.Line
-        ret
-
-SetWhiteInk:
-        ld a,(hl)
-        and $38
-        or $47                  ; BRIGHT WHITE INK
-        ld (hl),a
-        ret
-
-SetYellowInk:
-        ld a,(hl)
-        and $38
-        or $46                  ; BRIGHT YELLOW INK
-        ld (hl),a
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
