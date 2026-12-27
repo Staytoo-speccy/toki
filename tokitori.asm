@@ -138,7 +138,7 @@ WalkRight:
         inc a
         ld (TokiWalkFrame),a
 .FrameReady:
-        add a,26
+        add a,42                 ; mirrored walking sprites are IDs 43..48
         ld (TokiSpriteId),a
         call DrawToki
         ld a,(TokiSteps)
@@ -332,6 +332,8 @@ DrawToki:
         srl a
         ld (TokiByteX),a
 
+        ; Resolve pointers for the selected original sprite (IDs 1..42)
+        ; or one of the six mirrored walking frames (IDs 43..48).
         ld a,(TokiSpriteId)
         dec a
         add a,a
@@ -356,22 +358,10 @@ DrawToki:
         ld d,(hl)
         ld (TokiPixelPtr),de
 
-        ld a,(TokiPhase)
-        add a,a
-        ld l,a
-        ld h,0
-        ld bc,PhaseOffsets
-        add hl,bc
-        ld c,(hl)
-        inc hl
-        ld b,(hl)
-        ld hl,(TokiMaskPtr)
-        add hl,bc
-        push hl
-        ld hl,(TokiPixelPtr)
-        add hl,bc
-        ex de,hl
-        pop hl
+        ; Expand the compact 2-byte rows into 3-byte phase-shifted rows.
+        call BuildShiftedSprite
+        ld hl,ShiftMaskBuffer
+        ld de,ShiftPixelBuffer
 
         ld iy,SpriteUndoBuffer
         ld a,(TokiByteX)
@@ -429,6 +419,77 @@ DrawToki:
         dec a
         jr nz,.Line
         call SetTokiAttributes
+        ret
+
+; Convert one 16x16 1bpp sprite into 3-byte-wide shifted mask/pixel buffers.
+; The compact source is 2 bytes per row; shift is applied at runtime so all
+; 42 source sprites fit comfortably in the 48K snapshot.
+BuildShiftedSprite:
+        ld hl,(TokiMaskPtr)
+        ld de,(TokiPixelPtr)
+        ld ix,ShiftMaskBuffer
+        ld iy,ShiftPixelBuffer
+        ld b,16
+.Row:
+        ld a,(hl)
+        ld (ix+0),a
+        inc hl
+        ld a,(hl)
+        ld (ix+1),a
+        inc hl
+        ld a,$FF
+        ld (ix+2),a
+
+        ld a,(de)
+        ld (iy+0),a
+        inc de
+        ld a,(de)
+        ld (iy+1),a
+        inc de
+        xor a
+        ld (iy+2),a
+
+        ld a,(TokiPhase)
+        ld c,a
+        or a
+        jr z,.MaskReady
+.MaskShift:
+        ld a,(ix+0)
+        srl a
+        ld (ix+0),a
+        ld a,(ix+1)
+        rr a
+        ld (ix+1),a
+        ld a,(ix+2)
+        rr a
+        ld (ix+2),a
+        dec c
+        jr nz,.MaskShift
+.MaskReady:
+        ld a,(TokiPhase)
+        ld c,a
+        or a
+        jr z,.PixelReady
+.PixelShift:
+        ld a,(iy+0)
+        srl a
+        ld (iy+0),a
+        ld a,(iy+1)
+        rr a
+        ld (iy+1),a
+        ld a,(iy+2)
+        rr a
+        ld (iy+2),a
+        dec c
+        jr nz,.PixelShift
+.PixelReady:
+        inc ix
+        inc ix
+        inc ix
+        inc iy
+        inc iy
+        inc iy
+        djnz .Row
         ret
 
 SetTokiAttributes:
@@ -518,186 +579,6 @@ GetScreenAddress:
         ret
 
 ; One row per pixel row; two bytes per row (left and right halves).
-TokiMask:
-        db $FC,$3F       ; row 0
-        db $F8,$1F       ; row 1
-        db $FF,$FF       ; row 2
-        db $F5,$AF       ; row 3
-        db $FD,$BF       ; row 4
-        db $87,$E1       ; row 5
-        db $00,$00       ; row 6
-        db $00,$00       ; row 7
-        db $A0,$05       ; row 8
-        db $E0,$07       ; row 9
-        db $E0,$07       ; row 10
-        db $F0,$0F       ; row 11
-        db $F0,$0F       ; row 12
-        db $E0,$07       ; row 13
-        db $C0,$03       ; row 14
-        db $C1,$83       ; row 15
-
-TokiPixels:
-        db $03,$C0       ; row 0
-        db $07,$E0       ; row 1
-        db $00,$00       ; row 2
-        db $0A,$50       ; row 3
-        db $02,$40       ; row 4
-        db $78,$1E       ; row 5
-        db $FF,$FF       ; row 6
-        db $FF,$FF       ; row 7
-        db $5F,$FA       ; row 8
-        db $1F,$F8       ; row 9
-        db $1F,$F8       ; row 10
-        db $0F,$F0       ; row 11
-        db $0F,$F0       ; row 12
-        db $1F,$F8       ; row 13
-        db $3F,$FC       ; row 14
-        db $3E,$7C       ; row 15
-
-; Original known-good 16x16 side sprites from commit 01fd9cb, expanded
-
-; into phase-major 3-byte scanlines. Dark wing details are preserved.
-
-Side1MaskShifted:
-        db $FF,$FF,$FF,$FC,$3F,$FF,$F8,$1F,$FF,$F8,$0F,$FF
-        db $F0,$0F,$FF,$F0,$2F,$FF,$E0,$2F,$FF,$E0,$1F,$FF
-        db $E0,$17,$FF,$E4,$47,$FF,$E3,$87,$FF,$C0,$07,$FF
-        db $E0,$0F,$FF,$F0,$0F,$FF,$F8,$0F,$FF,$F8,$0F,$FF
-        db $7F,$FF,$FF,$7E,$1F,$FF,$7C,$0F,$FF,$7C,$07,$FF
-        db $78,$07,$FF,$78,$17,$FF,$70,$17,$FF,$70,$0F,$FF
-        db $70,$0B,$FF,$72,$23,$FF,$71,$C3,$FF,$60,$03,$FF
-        db $70,$07,$FF,$78,$07,$FF,$7C,$07,$FF,$7C,$07,$FF
-        db $3F,$FF,$FF,$3F,$0F,$FF,$3E,$07,$FF,$3E,$03,$FF
-        db $3C,$03,$FF,$3C,$0B,$FF,$38,$0B,$FF,$38,$07,$FF
-        db $38,$05,$FF,$39,$11,$FF,$38,$E1,$FF,$30,$01,$FF
-        db $38,$03,$FF,$3C,$03,$FF,$3E,$03,$FF,$3E,$03,$FF
-        db $1F,$FF,$FF,$1F,$87,$FF,$1F,$03,$FF,$1F,$01,$FF
-        db $1E,$01,$FF,$1E,$05,$FF,$1C,$05,$FF,$1C,$03,$FF
-        db $1C,$02,$FF,$1C,$88,$FF,$1C,$70,$FF,$18,$00,$FF
-        db $1C,$01,$FF,$1E,$01,$FF,$1F,$01,$FF,$1F,$01,$FF
-        db $0F,$FF,$FF,$0F,$C3,$FF,$0F,$81,$FF,$0F,$80,$FF
-        db $0F,$00,$FF,$0F,$02,$FF,$0E,$02,$FF,$0E,$01,$FF
-        db $0E,$01,$7F,$0E,$44,$7F,$0E,$38,$7F,$0C,$00,$7F
-        db $0E,$00,$FF,$0F,$00,$FF,$0F,$80,$FF,$0F,$80,$FF
-        db $07,$FF,$FF,$07,$E1,$FF,$07,$C0,$FF,$07,$C0,$7F
-        db $07,$80,$7F,$07,$81,$7F,$07,$01,$7F,$07,$00,$FF
-        db $07,$00,$BF,$07,$22,$3F,$07,$1C,$3F,$06,$00,$3F
-        db $07,$00,$7F,$07,$80,$7F,$07,$C0,$7F,$07,$C0,$7F
-        db $03,$FF,$FF,$03,$F0,$FF,$03,$E0,$7F,$03,$E0,$3F
-        db $03,$C0,$3F,$03,$C0,$BF,$03,$80,$BF,$03,$80,$7F
-        db $03,$80,$5F,$03,$91,$1F,$03,$8E,$1F,$03,$00,$1F
-        db $03,$80,$3F,$03,$C0,$3F,$03,$E0,$3F,$03,$E0,$3F
-        db $01,$FF,$FF,$01,$F8,$7F,$01,$F0,$3F,$01,$F0,$1F
-        db $01,$E0,$1F,$01,$E0,$5F,$01,$C0,$5F,$01,$C0,$3F
-        db $01,$C0,$2F,$01,$C8,$8F,$01,$C7,$0F,$01,$80,$0F
-        db $01,$C0,$1F,$01,$E0,$1F,$01,$F0,$1F,$01,$F0,$1F
-
-
-Side1PixelsShifted:
-        db $00,$00,$00,$03,$C0,$00,$07,$E0,$00,$07,$F0,$00
-        db $0F,$F0,$00,$0F,$D0,$00,$1F,$D0,$00,$1F,$E0,$00
-        db $1F,$E8,$00,$1B,$B8,$00,$1C,$78,$00,$3F,$F8,$00
-        db $1F,$F0,$00,$0F,$F0,$00,$07,$F0,$00,$07,$F0,$00
-        db $00,$00,$00,$01,$E0,$00,$03,$F0,$00,$03,$F8,$00
-        db $07,$F8,$00,$07,$E8,$00,$0F,$E8,$00,$0F,$F0,$00
-        db $0F,$F4,$00,$0D,$DC,$00,$0E,$3C,$00,$1F,$FC,$00
-        db $0F,$F8,$00,$07,$F8,$00,$03,$F8,$00,$03,$F8,$00
-        db $00,$00,$00,$00,$F0,$00,$01,$F8,$00,$01,$FC,$00
-        db $03,$FC,$00,$03,$F4,$00,$07,$F4,$00,$07,$F8,$00
-        db $07,$FA,$00,$06,$EE,$00,$07,$1E,$00,$0F,$FE,$00
-        db $07,$FC,$00,$03,$FC,$00,$01,$FC,$00,$01,$FC,$00
-        db $00,$00,$00,$00,$78,$00,$00,$FC,$00,$00,$FE,$00
-        db $01,$FE,$00,$01,$FA,$00,$03,$FA,$00,$03,$FC,$00
-        db $03,$FD,$00,$03,$77,$00,$03,$8F,$00,$07,$FF,$00
-        db $03,$FE,$00,$01,$FE,$00,$00,$FE,$00,$00,$FE,$00
-        db $00,$00,$00,$00,$3C,$00,$00,$7E,$00,$00,$7F,$00
-        db $00,$FF,$00,$00,$FD,$00,$01,$FD,$00,$01,$FE,$00
-        db $01,$FE,$80,$01,$BB,$80,$01,$C7,$80,$03,$FF,$80
-        db $01,$FF,$00,$00,$FF,$00,$00,$7F,$00,$00,$7F,$00
-        db $00,$00,$00,$00,$1E,$00,$00,$3F,$00,$00,$3F,$80
-        db $00,$7F,$80,$00,$7E,$80,$00,$FE,$80,$00,$FF,$00
-        db $00,$FF,$40,$00,$DD,$C0,$00,$E3,$C0,$01,$FF,$C0
-        db $00,$FF,$80,$00,$7F,$80,$00,$3F,$80,$00,$3F,$80
-        db $00,$00,$00,$00,$0F,$00,$00,$1F,$80,$00,$1F,$C0
-        db $00,$3F,$C0,$00,$3F,$40,$00,$7F,$40,$00,$7F,$80
-        db $00,$7F,$A0,$00,$6E,$E0,$00,$71,$E0,$00,$FF,$E0
-        db $00,$7F,$C0,$00,$3F,$C0,$00,$1F,$C0,$00,$1F,$C0
-        db $00,$00,$00,$00,$07,$80,$00,$0F,$C0,$00,$0F,$E0
-        db $00,$1F,$E0,$00,$1F,$A0,$00,$3F,$A0,$00,$3F,$C0
-        db $00,$3F,$D0,$00,$37,$70,$00,$38,$F0,$00,$7F,$F0
-        db $00,$3F,$E0,$00,$1F,$E0,$00,$0F,$E0,$00,$0F,$E0
-
-
-Side2MaskShifted:
-        db $FF,$FF,$FF,$FC,$3F,$FF,$F8,$1F,$FF,$F8,$0F,$FF
-        db $F0,$2F,$FF,$F0,$2F,$FF,$E0,$0F,$FF,$E0,$1F,$FF
-        db $E0,$17,$FF,$E4,$47,$FF,$E3,$87,$FF,$C0,$07,$FF
-        db $E0,$0F,$FF,$F0,$0F,$FF,$F8,$0F,$FF,$F8,$0F,$FF
-        db $7F,$FF,$FF,$7E,$1F,$FF,$7C,$0F,$FF,$7C,$07,$FF
-        db $78,$17,$FF,$78,$17,$FF,$70,$07,$FF,$70,$0F,$FF
-        db $70,$0B,$FF,$72,$23,$FF,$71,$C3,$FF,$60,$03,$FF
-        db $70,$07,$FF,$78,$07,$FF,$7C,$07,$FF,$7C,$07,$FF
-        db $3F,$FF,$FF,$3F,$0F,$FF,$3E,$07,$FF,$3E,$03,$FF
-        db $3C,$0B,$FF,$3C,$0B,$FF,$38,$03,$FF,$38,$07,$FF
-        db $38,$05,$FF,$39,$11,$FF,$38,$E1,$FF,$30,$01,$FF
-        db $38,$03,$FF,$3C,$03,$FF,$3E,$03,$FF,$3E,$03,$FF
-        db $1F,$FF,$FF,$1F,$87,$FF,$1F,$03,$FF,$1F,$01,$FF
-        db $1E,$05,$FF,$1E,$05,$FF,$1C,$01,$FF,$1C,$03,$FF
-        db $1C,$02,$FF,$1C,$88,$FF,$1C,$70,$FF,$18,$00,$FF
-        db $1C,$01,$FF,$1E,$01,$FF,$1F,$01,$FF,$1F,$01,$FF
-        db $0F,$FF,$FF,$0F,$C3,$FF,$0F,$81,$FF,$0F,$80,$FF
-        db $0F,$02,$FF,$0F,$02,$FF,$0E,$00,$FF,$0E,$01,$FF
-        db $0E,$01,$7F,$0E,$44,$7F,$0E,$38,$7F,$0C,$00,$7F
-        db $0E,$00,$FF,$0F,$00,$FF,$0F,$80,$FF,$0F,$80,$FF
-        db $07,$FF,$FF,$07,$E1,$FF,$07,$C0,$FF,$07,$C0,$7F
-        db $07,$81,$7F,$07,$81,$7F,$07,$00,$7F,$07,$00,$FF
-        db $07,$00,$BF,$07,$22,$3F,$07,$1C,$3F,$06,$00,$3F
-        db $07,$00,$7F,$07,$80,$7F,$07,$C0,$7F,$07,$C0,$7F
-        db $03,$FF,$FF,$03,$F0,$FF,$03,$E0,$7F,$03,$E0,$3F
-        db $03,$C0,$BF,$03,$C0,$BF,$03,$80,$3F,$03,$80,$7F
-        db $03,$80,$5F,$03,$91,$1F,$03,$8E,$1F,$03,$00,$1F
-        db $03,$80,$3F,$03,$C0,$3F,$03,$E0,$3F,$03,$E0,$3F
-        db $01,$FF,$FF,$01,$F8,$7F,$01,$F0,$3F,$01,$F0,$1F
-        db $01,$E0,$5F,$01,$E0,$5F,$01,$C0,$1F,$01,$C0,$3F
-        db $01,$C0,$2F,$01,$C8,$8F,$01,$C7,$0F,$01,$80,$0F
-        db $01,$C0,$1F,$01,$E0,$1F,$01,$F0,$1F,$01,$F0,$1F
-
-
-Side2PixelsShifted:
-        db $00,$00,$00,$03,$C0,$00,$07,$E0,$00,$07,$F0,$00
-        db $0F,$D0,$00,$0F,$D0,$00,$1F,$F0,$00,$1F,$E0,$00
-        db $1F,$E8,$00,$1B,$B8,$00,$1C,$78,$00,$3F,$F8,$00
-        db $1F,$F0,$00,$0F,$F0,$00,$07,$F0,$00,$07,$F0,$00
-        db $00,$00,$00,$01,$E0,$00,$03,$F0,$00,$03,$F8,$00
-        db $07,$E8,$00,$07,$E8,$00,$0F,$F8,$00,$0F,$F0,$00
-        db $0F,$F4,$00,$0D,$DC,$00,$0E,$3C,$00,$1F,$FC,$00
-        db $0F,$F8,$00,$07,$F8,$00,$03,$F8,$00,$03,$F8,$00
-        db $00,$00,$00,$00,$F0,$00,$01,$F8,$00,$01,$FC,$00
-        db $03,$F4,$00,$03,$F4,$00,$07,$FC,$00,$07,$F8,$00
-        db $07,$FA,$00,$06,$EE,$00,$07,$1E,$00,$0F,$FE,$00
-        db $07,$FC,$00,$03,$FC,$00,$01,$FC,$00,$01,$FC,$00
-        db $00,$00,$00,$00,$78,$00,$00,$FC,$00,$00,$FE,$00
-        db $01,$FA,$00,$01,$FA,$00,$03,$FE,$00,$03,$FC,$00
-        db $03,$FD,$00,$03,$77,$00,$03,$8F,$00,$07,$FF,$00
-        db $03,$FE,$00,$01,$FE,$00,$00,$FE,$00,$00,$FE,$00
-        db $00,$00,$00,$00,$3C,$00,$00,$7E,$00,$00,$7F,$00
-        db $00,$FD,$00,$00,$FD,$00,$01,$FF,$00,$01,$FE,$00
-        db $01,$FE,$80,$01,$BB,$80,$01,$C7,$80,$03,$FF,$80
-        db $01,$FF,$00,$00,$FF,$00,$00,$7F,$00,$00,$7F,$00
-        db $00,$00,$00,$00,$1E,$00,$00,$3F,$00,$00,$3F,$80
-        db $00,$7E,$80,$00,$7E,$80,$00,$FF,$80,$00,$FF,$00
-        db $00,$FF,$40,$00,$DD,$C0,$00,$E3,$C0,$01,$FF,$C0
-        db $00,$FF,$80,$00,$7F,$80,$00,$3F,$80,$00,$3F,$80
-        db $00,$00,$00,$00,$0F,$00,$00,$1F,$80,$00,$1F,$C0
-        db $00,$3F,$40,$00,$3F,$40,$00,$7F,$C0,$00,$7F,$80
-        db $00,$7F,$A0,$00,$6E,$E0,$00,$71,$E0,$00,$FF,$E0
-        db $00,$7F,$C0,$00,$3F,$C0,$00,$1F,$C0,$00,$1F,$C0
-        db $00,$00,$00,$00,$07,$80,$00,$0F,$C0,$00,$0F,$E0
-        db $00,$1F,$A0,$00,$1F,$A0,$00,$3F,$E0,$00,$3F,$C0
-        db $00,$3F,$D0,$00,$37,$70,$00,$38,$F0,$00,$7F,$F0
-        db $00,$3F,$E0,$00,$1F,$E0,$00,$0F,$E0,$00,$0F,$E0
-
-
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','0','0','2'
@@ -805,6 +686,10 @@ TokiByteX:
 TokiSteps:
         db 0
 SpriteUndoBuffer:
+        defs 48,0
+ShiftMaskBuffer:
+        defs 48,0
+ShiftPixelBuffer:
         defs 48,0
         INCLUDE "toki_sprites_generated.asm"
         SAVESNA "tokitori.sna",Start
