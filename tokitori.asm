@@ -259,7 +259,7 @@ DrawToki:
         ld iy,SpriteUndoBuffer
         ld a,(TokiMode)
         or a
-        jr z,.Front
+        jp z,.Front
         ld a,(TokiFrame)
         or a
         jr nz,.Side2
