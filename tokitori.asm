@@ -86,6 +86,8 @@ DrawMap:
 .Col:
         ld a,(ix+0)
         inc ix
+        cp '2'
+        jr z,.TokiMarker
         cp '1'
         jr z,.ForegroundMarker
         ld a,(hl)
@@ -105,6 +107,10 @@ DrawMap:
 .ForegroundMarker:
         inc hl                    ; skip map cell under foreground marker
         ld a,$7F                  ; BRIGHT WHITE PAPER + INK diagnostic tile
+        jr .StoreColour
+.TokiMarker:
+        inc hl                    ; skip map cell under Toki
+        ld a,$76                  ; BRIGHT YELLOW PAPER + INK: 16x16 Toki marker
 .StoreColour:
         ld (de),a
         inc de
@@ -155,8 +161,8 @@ LayerMap:
         db '00000000000000000000000000001000'
         db '00000000000000000000000000000000'
         db '00000000000000000000000000000000'
-        db '00000100000000000000000000000000'
-        db '00001110111000000000000000000000'
+        db '00220100000000000000000000000000'
+        db '00221110111000000000000000000000'
         db '00000000000000011000000000000000'
         db '00000000000000011000000000000000'
         db '00000000000000000000000000000000'
