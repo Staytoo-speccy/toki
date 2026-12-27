@@ -49,6 +49,7 @@ CheckA:
         inc a
         ld (ScrollRow),a
         call DrawMap
+        call DrawToki
         jr MainLoop
 
 WaitRelease:
