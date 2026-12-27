@@ -1,0 +1,60 @@
+name: Build ZX Spectrum snapshot
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "tokitori.asm"
+      - ".github/workflows/build-snapshot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential make git
+
+      - name: Build SjASMPlus
+        run: |
+          git clone --depth 1 --branch v1.24.1 https://github.com/z00m128/sjasmplus.git /tmp/sjasmplus
+          make -C /tmp/sjasmplus -j2
+          sudo make -C /tmp/sjasmplus install
+          sjasmplus --version
+
+      - name: Assemble tokitori.asm
+        run: sjasmplus --nologo tokitori.asm
+
+      - name: Verify snapshot
+        run: |
+          test -s tokitori.sna
+          echo "Snapshot created:"
+          ls -lh tokitori.sna
+
+      - name: Commit updated snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tokitori.sna
+          if git diff --cached --quiet; then
+            echo "Snapshot is unchanged."
+          else
+            git commit -m "Build tokitori.sna from tokitori.asm"
+            git push
+          fi
+
+      - name: Upload snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tokitori-sna
+          path: tokitori.sna
+          if-no-files-found: error
