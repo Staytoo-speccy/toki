@@ -428,21 +428,20 @@ PrepareTokiSprite:
 ; sequence. The whole old sprite is never cleared before the new one appears.
 ReplaceToki:
         call PrepareTokiSprite
-        call RestoreTokiAttributes
-        ld hl,ShiftMaskBuffer
-        ld de,ShiftPixelBuffer
+
+        ; First erase all 16 old scanlines. Keep this as a separate pass:
+        ; the map attributes must be rebuilt after Toki is erased and before
+        ; the new sprite is drawn, just like the previously working renderer.
         ld iy,SpriteUndoBuffer
         ld b,48
         ld a,16
-.ReplaceLine:
+.RestoreLine:
         push af
-        ; Restore the old scanline at its previous byte column.
         ld a,(OldTokiByteX)
         ld c,a
-        push hl
+        push bc
         call GetScreenAddress
-        pop hl
-        push iy
+        pop bc
         ld a,(iy+0)
         xor (ix+0)
         ld (ix+0),a
@@ -454,14 +453,31 @@ ReplaceToki:
         ld a,(iy+0)
         xor (ix+2)
         ld (ix+2),a
-        pop iy
+        inc iy
+        pop af
+        inc b
+        dec a
+        jr nz,.RestoreLine
 
-        ; Immediately draw the new scanline at its new byte column.
+        ; Recreate the terrain/log/foreground colours so no stale attribute
+        ; cells can survive when Toki crosses an 8-pixel byte boundary.
+        call DrawMap
+
+        ; Draw the new sprite and rebuild its undo data.
+        ld hl,ShiftMaskBuffer
+        ld de,ShiftPixelBuffer
+        ld iy,SpriteUndoBuffer
+        ld b,48
+        ld a,16
+.DrawLine:
+        push af
         ld a,(TokiByteX)
         ld c,a
+        push bc
         push hl
         call GetScreenAddress
         pop hl
+        pop bc
         ld a,(ix+0)
         and (hl)
         ld c,a
@@ -504,7 +520,7 @@ ReplaceToki:
         pop af
         inc b
         dec a
-        jr nz,.ReplaceLine
+        jr nz,.DrawLine
         call SetTokiAttributes
         ret
 
