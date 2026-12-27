@@ -10,36 +10,92 @@
 Start:
         di
         xor a
+        ld (ScrollRow),a
         ld hl,$4000
         ld de,$4001
         ld bc,6143
         ld (hl),a
-        ldir                    ; blank pixel bitmap: PAPER fills each 8x8 cell
-        ld hl,Map
+        ldir                    ; clear pixel bitmap
+        call DrawMap
+
+MainLoop:
+        ; Q = scroll up (decrease map row)
+        ld bc,$FBFE             ; keyboard row QWERT
+        in a,(c)
+        bit 0,a
+        jr nz,CheckA
+        call WaitRelease
+        ld a,(ScrollRow)
+        or a
+        jr z,MainLoop
+        dec a
+        ld (ScrollRow),a
+        call DrawMap
+        jr MainLoop
+
+CheckA:
+        ; A = scroll down (increase map row)
+        ld bc,$FDFE             ; keyboard row ASDFG
+        in a,(c)
+        bit 0,a
+        jr nz,MainLoop
+        call WaitRelease
+        ld a,(ScrollRow)
+        cp 8
+        jr nc,MainLoop
+        inc a
+        ld (ScrollRow),a
+        call DrawMap
+        jr MainLoop
+
+WaitRelease:
+        ; Wait until both Q and A are released, avoiding rapid repeat.
+.Wait:
+        ld bc,$FBFE
+        in a,(c)
+        bit 0,a
+        jr z,.Wait
+        ld bc,$FDFE
+        in a,(c)
+        bit 0,a
+        jr z,.Wait
+        ret
+
+DrawMap:
+        ; HL = Map + ScrollRow*32
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,Map
+        add hl,de
         ld de,$5800
-        ld b,24
-.row:
-        push bc
+        ld c,24
+.Row:
         ld b,32
-.col:
+.Col:
         ld a,(hl)
         inc hl
         sub '0'
-        ; colour index -> identical INK and PAPER, so the whole tile is solid
-        ld c,a
+        ld e,a
         add a,a
         add a,a
         add a,a
-        or c
+        or e
         ld (de),a
         inc de
-        djnz .col
-        pop bc
-        djnz .row
-.loop:
-        ei
-        halt
-        jr .loop
+        djnz .Col
+        ; restore destination high byte: linear attribute address
+        ld a,d
+        add a,0
+        ld d,a
+        dec c
+        jr nz,.Row
+        ret
 
 Map:
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0'
@@ -74,6 +130,9 @@ Map:
         db '2','2','2','2','2','2','4','4','4','1','1','1','1','1','1','4','4','2','2','2','2','2','2','2','4','4','4','4','4','4','4','2'
         db '2','2','2','2','2','2','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
+
+ScrollRow:
+        db 0
 
 MapEnd:
         ASSERT MapEnd-Map=1024
