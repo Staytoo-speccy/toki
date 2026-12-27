@@ -202,40 +202,40 @@ GetScreenAddress:
 
 ; One row per pixel row; two bytes per row (left and right halves).
 TokiMask:
-        db $FF,$FF
+        db $F0,$1F
+        db $FE,$7F
         db $FC,$3F
-        db $F8,$1F
+        db $F0,$1F
         db $F0,$1F
         db $F0,$0F
-        db $F0,$0F
-        db $E0,$07
+        db $E0,$0F
         db $C0,$07
-        db $E0,$07
-        db $E0,$07
-        db $E0,$07
-        db $E0,$03
         db $F0,$07
-        db $F0,$0F
-        db $F0,$1F
+        db $E1,$47
+        db $E2,$27
+        db $F1,$87
+        db $E0,$0B
+        db $FB,$97
+        db $F4,$6F
         db $F0,$1F
 
 TokiPixels:
-        db $00,$00
+        db $0F,$E0
         db $01,$80
         db $03,$C0
-        db $07,$E0
-        db $0B,$E0
-        db $0B,$F0
-        db $07,$F0
-        db $07,$F0
-        db $07,$F8
-        db $1C,$98
-        db $1C,$18
-        db $0E,$78
+        db $0F,$E0
+        db $0F,$E0
         db $0F,$F0
-        db $04,$60
-        db $00,$00
-        db $00,$00
+        db $1F,$F0
+        db $3F,$F8
+        db $0F,$F8
+        db $1E,$B8
+        db $1D,$D8
+        db $0E,$78
+        db $1F,$F4
+        db $04,$68
+        db $0B,$90
+        db $0F,$E0
 
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
