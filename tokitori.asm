@@ -61,10 +61,11 @@ CheckP:
         bit 0,a
         jp nz,MainLoop
 
-        ; First P press only turns Toki to face right.
+        ; First P press erases the old front sprite, then only turns.
         ld a,(TokiMode)
         or a
         jr nz,.WalkRight
+        call ClearToki
         ld a,1
         ld (TokiMode),a
         xor a
@@ -351,6 +352,14 @@ DrawToki:
         ret
 
 ClearToki:
+        ; Erase only the opaque pixels of the OLD sprite by applying its
+        ; transparency mask. This preserves neighbouring bitmap data.
+        ld a,(TokiMode)
+        or a
+        jr nz,.ClearSide
+
+        ; Front-facing sprite: two bytes per scanline.
+        ld hl,TokiMask
         ld a,(TokiX)
         srl a
         srl a
@@ -358,19 +367,79 @@ ClearToki:
         ld c,a
         ld b,48
         ld iy,16
-.Line:
+.ClearFrontLine:
         push bc
+        push hl
         call GetScreenAddress
-        xor a
+        pop hl
+        ld a,(ix+0)
+        and (hl)
         ld (ix+0),a
+        inc hl
+        ld a,(ix+1)
+        and (hl)
         ld (ix+1),a
-        ld (ix+2),a
         pop bc
         inc b
         dec iy
         ld a,iyl
         or a
-        jr nz,.Line
+        jr nz,.ClearFrontLine
+        ret
+
+.ClearSide:
+        ; Side-facing sprite: select the exact old animation frame and phase.
+        ld a,(TokiFrame)
+        or a
+        jr nz,.ClearSide2
+        ld hl,Side1MaskShifted
+        jr .ClearSideSelected
+.ClearSide2:
+        ld hl,Side2MaskShifted
+.ClearSideSelected:
+        push hl
+        ld a,(TokiPhase)
+        add a,a
+        ld l,a
+        ld h,0
+        ld bc,PhaseOffsets
+        add hl,bc
+        ld c,(hl)
+        inc hl
+        ld b,(hl)
+        pop hl
+        add hl,bc
+
+        ld a,(TokiX)
+        srl a
+        srl a
+        srl a
+        ld c,a
+        ld b,48
+        ld iy,16
+.ClearSideLine:
+        push bc
+        push hl
+        call GetScreenAddress
+        pop hl
+        ld a,(ix+0)
+        and (hl)
+        ld (ix+0),a
+        inc hl
+        ld a,(ix+1)
+        and (hl)
+        ld (ix+1),a
+        inc hl
+        ld a,(ix+2)
+        and (hl)
+        ld (ix+2),a
+        inc hl
+        pop bc
+        inc b
+        dec iy
+        ld a,iyl
+        or a
+        jr nz,.ClearSideLine
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
