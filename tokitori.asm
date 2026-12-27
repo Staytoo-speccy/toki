@@ -424,19 +424,19 @@ PrepareTokiSprite:
         call BuildShiftedSprite
         ret
 
-; Dizzy-style replacement: restore and redraw corresponding scanlines in
-; sequence. The whole old sprite is never cleared before the new one appears.
+; Flicker-free replacement: erase and redraw each scanline in one pass.
+; There is never a full 16-row gap with Toki missing from the screen.
 ReplaceToki:
         call PrepareTokiSprite
-
-        ; First erase all 16 old scanlines. Keep this as a separate pass:
-        ; the map attributes must be rebuilt after Toki is erased and before
-        ; the new sprite is drawn, just like the previously working renderer.
+        ld hl,ShiftMaskBuffer
+        ld de,ShiftPixelBuffer
         ld iy,SpriteUndoBuffer
         ld b,48
         ld a,16
-.RestoreLine:
+.Line:
         push af
+
+        ; Remove this scanline at its OLD byte position.
         ld a,(OldTokiByteX)
         ld c,a
         push bc
@@ -454,23 +454,8 @@ ReplaceToki:
         xor (ix+2)
         ld (ix+2),a
         inc iy
-        pop af
-        inc b
-        dec a
-        jr nz,.RestoreLine
 
-        ; Recreate the terrain/log/foreground colours so no stale attribute
-        ; cells can survive when Toki crosses an 8-pixel byte boundary.
-        call DrawMap
-
-        ; Draw the new sprite and rebuild its undo data.
-        ld hl,ShiftMaskBuffer
-        ld de,ShiftPixelBuffer
-        ld iy,SpriteUndoBuffer
-        ld b,48
-        ld a,16
-.DrawLine:
-        push af
+        ; Immediately draw the matching NEW scanline at the new position.
         ld a,(TokiByteX)
         ld c,a
         push bc
@@ -486,9 +471,8 @@ ReplaceToki:
         ld c,a
         ld a,(ix+0)
         xor c
-        ld (iy+0),a
+        ld (iy-3),a
         ld (ix+0),c
-        inc iy
         inc hl
         inc de
         ld a,(ix+1)
@@ -499,9 +483,8 @@ ReplaceToki:
         ld c,a
         ld a,(ix+1)
         xor c
-        ld (iy+0),a
+        ld (iy-2),a
         ld (ix+1),c
-        inc iy
         inc hl
         inc de
         ld a,(ix+2)
@@ -512,15 +495,20 @@ ReplaceToki:
         ld c,a
         ld a,(ix+2)
         xor c
-        ld (iy+0),a
+        ld (iy-1),a
         ld (ix+2),c
         inc iy
         inc hl
         inc de
+
         pop af
         inc b
         dec a
-        jr nz,.DrawLine
+        jr nz,.Line
+
+        ; Rebuild map colours after the bitmap update, then colour Toki.
+        ; This prevents old attribute cells being left behind at byte edges.
+        call DrawMap
         call SetTokiAttributes
         ret
 
