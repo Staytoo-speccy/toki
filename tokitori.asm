@@ -353,42 +353,35 @@ DrawToki:
         push hl
         call GetScreenAddress
         pop hl
-        ld a,(ix+0)
-        and (hl)
+        ; Save original XOR drawn byte so ClearToki can restore the
+        ; exact background with XOR. Keep ShiftMaskBuffer untouched.
+        ld a,(ix+0)             ; original screen byte
         ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+0)
-        xor c
+        and (hl)                ; preserve transparent pixels
+        or (de)                 ; add opaque sprite pixels
+        ld (ix+0),a
+        xor c                   ; original XOR new screen byte
         ld (iy+0),a
-        ld (ix+0),c
         inc iy
         inc hl
         inc de
         ld a,(ix+1)
+        ld c,a
         and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+1)
+        or (de)
+        ld (ix+1),a
         xor c
         ld (iy+0),a
-        ld (ix+1),c
         inc iy
         inc hl
         inc de
         ld a,(ix+2)
+        ld c,a
         and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+2)
+        or (de)
+        ld (ix+2),a
         xor c
         ld (iy+0),a
-        ld (ix+2),c
         inc iy
         inc hl
         inc de
