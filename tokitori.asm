@@ -2,8 +2,8 @@
 ; Each map character is one 8x8 tile:
 ; 0=dark forest/background, 1=water, 2=earth/rock, 4=grass, 5=ladder, 6=log (bright red).
 ; Flowers are foreground sprites: drawn AFTER Toki so they can cover him.
-; Toki sprite is extracted from the original Game Boy BGB save state.
-; Source: tile IDs and attributes from the original BGB save state.
+; Toki is redrawn as a clean front-facing 16x16 character from the GBC reference.
+; Flat Spectrum colours only: white head and yellow body, no shading.
 
         DEVICE ZXSPECTRUM48
         ORG $8000
