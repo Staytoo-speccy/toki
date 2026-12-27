@@ -120,35 +120,31 @@ DrawMap:
         djnz .Row
         ret
 ; ---------------------------------------------------------------------------
-; Toki - original standing frame reconstructed from GBC VRAM/OAM.
-; Composite order: OAM 5,6,7,8; 8x16 objects, transparent pixels allow
-; lower-priority objects to show through. Spectrum rendering uses flat
-; white upper half and yellow lower half, in the requested Dizzy/Towdie style.
+; Toki - exact 16x16 opaque shape composited from GBC OAM entries 5-8.
+; The original CGB frame uses several colours. Spectrum attributes permit
+; only one INK colour per 8x8 cell, so approximate its palette by quadrant:
+; white head, yellow body, and a darker red/orange accent at lower right.
+; PAPER is preserved, so the level background remains visible around Toki.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Top two attribute cells: BRIGHT WHITE INK, preserve PAPER.
+        ; Top-left 8x8: BRIGHT WHITE INK.
         ld hl,$5800+6*32+2
-        ld b,2
-.TopAttr:
-        ld a,(hl)
-        and $38
-        or $47                  ; BRIGHT WHITE INK
-        ld (hl),a
-        inc hl
-        djnz .TopAttr
-
-        ; Bottom two attribute cells: BRIGHT YELLOW INK, preserve PAPER.
+        call SetWhiteInk
+        ; Top-right 8x8: BRIGHT WHITE INK.
+        ld hl,$5800+6*32+3
+        call SetWhiteInk
+        ; Bottom-left 8x8: BRIGHT YELLOW INK.
         ld hl,$5800+7*32+2
-        ld b,2
-.BottomAttr:
+        call SetYellowInk
+        ; Bottom-right 8x8: RED INK accent (nearest Spectrum shade for
+        ; the original dark orange/brown pixels in this quadrant).
+        ld hl,$5800+7*32+3
         ld a,(hl)
-        and $38
-        or $46                  ; BRIGHT YELLOW INK
+        and $38                  ; preserve PAPER only
+        or $02                   ; normal RED INK
         ld (hl),a
-        inc hl
-        djnz .BottomAttr
 
-        ; Masked draw: (background AND mask) OR yellow pixels.
+        ; Exact opaque-pixel mask from the GBC composite; set INK pixels.
         ld b,48                 ; screen pixel Y
         ld c,2                  ; screen byte X (pixel X=16)
         ld hl,TokiMask
@@ -179,6 +175,20 @@ DrawToki:
         ld a,iyl
         or a
         jr nz,.Line
+        ret
+
+SetWhiteInk:
+        ld a,(hl)
+        and $38
+        or $47                  ; BRIGHT WHITE INK
+        ld (hl),a
+        ret
+
+SetYellowInk:
+        ld a,(hl)
+        and $38
+        or $46                  ; BRIGHT YELLOW INK
+        ld (hl),a
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
