@@ -43,7 +43,7 @@ CheckA:
         ld bc,$FDFE             ; keyboard row ASDFG
         in a,(c)
         bit 0,a
-        jr nz,MainLoop
+        jr nz,CheckP
         call WaitRelease
         ld a,(ScrollRow)
         cp 8
@@ -53,6 +53,42 @@ CheckA:
         call DrawMap
         call DrawToki
         jr MainLoop
+
+CheckP:
+        ; P = walk right. One key press advances one 8-pixel character cell.
+        ld bc,$DFFE             ; keyboard row P O I U Y
+        in a,(c)
+        bit 0,a
+        jr nz,MainLoop
+        call WaitPRelease
+        ld a,(TokiX)
+        cp 30                  ; keep the complete 16-pixel sprite on-screen
+        jr nc,MainLoop
+        call ClearToki
+        inc a
+        ld (TokiX),a
+        ld a,(TokiMode)
+        or a
+        jr nz,.ToggleFrame
+        ld a,1
+        ld (TokiMode),a
+        xor a                  ; first step uses side frame 1
+        jr .StoreFrame
+.ToggleFrame:
+        ld a,(TokiFrame)
+        xor 1
+.StoreFrame:
+        ld (TokiFrame),a
+        call DrawToki
+        jr MainLoop
+
+WaitPRelease:
+.Wait:
+        ld bc,$DFFE
+        in a,(c)
+        bit 0,a
+        jr z,.Wait
+        ret
 
 WaitRelease:
         ; Wait until both Q and A are released, avoiding rapid repeat.
@@ -127,9 +163,12 @@ DrawMap:
 ; The mask preserves every pixel outside the white sprite.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Set BRIGHT WHITE INK in all four 8x8 attribute cells.
-        ; Preserve each cell's PAPER so the level background remains visible.
-        ld hl,$5800+6*32+2
+        ; Attribute cells follow the current horizontal byte position.
+        ld a,(TokiX)
+        ld e,a
+        ld d,0
+        ld hl,$5800+6*32
+        add hl,de
         ld b,2
 .TopAttr:
         ld a,(hl)
@@ -139,7 +178,11 @@ DrawToki:
         inc hl
         djnz .TopAttr
 
-        ld hl,$5800+7*32+2
+        ld a,(TokiX)
+        ld e,a
+        ld d,0
+        ld hl,$5800+7*32
+        add hl,de
         ld b,2
 .BottomAttr:
         ld a,(hl)
@@ -149,11 +192,27 @@ DrawToki:
         inc hl
         djnz .BottomAttr
 
-        ; Exact opaque-pixel mask from the GBC composite; set INK pixels.
-        ld b,48                 ; screen pixel Y
-        ld c,2                  ; screen byte X (pixel X=16)
+        ; Select front-facing start frame or one of the two exact side frames.
+        ld a,(TokiMode)
+        or a
+        jr z,.Front
+        ld a,(TokiFrame)
+        or a
+        jr nz,.Side2
+        ld hl,Side1Mask
+        ld de,Side1Pixels
+        jr .Draw
+.Side2:
+        ld hl,Side2Mask
+        ld de,Side2Pixels
+        jr .Draw
+.Front:
         ld hl,TokiMask
         ld de,TokiPixels
+.Draw:
+        ld b,48                 ; screen pixel Y
+        ld a,(TokiX)
+        ld c,a                  ; screen byte X
         ld iy,16
 .Line:
         push bc
@@ -174,6 +233,27 @@ DrawToki:
         ld (ix+1),a
         inc hl
         inc de
+        pop bc
+        inc b
+        dec iy
+        ld a,iyl
+        or a
+        jr nz,.Line
+        ret
+
+; Clear the previous 16x16 player rectangle. The current level bitmap is
+; empty apart from Toki, so clearing both bytes per row restores its background.
+ClearToki:
+        ld b,48
+        ld a,(TokiX)
+        ld c,a
+        ld iy,16
+.Line:
+        push bc
+        call GetScreenAddress
+        xor a
+        ld (ix+0),a
+        ld (ix+1),a
         pop bc
         inc b
         dec iy
@@ -241,6 +321,78 @@ TokiPixels:
         db $1F,$F8       ; row 13
         db $3F,$FC       ; row 14
         db $3E,$7C       ; row 15
+
+; Exact side-facing walking frames extracted from the original 16x16 PNGs.
+; Dark outline/detail pixels are transparent cut-outs against the black bitmap.
+Side1Mask:
+        db $FF,$FF
+        db $FC,$3F
+        db $F8,$1F
+        db $F8,$0F
+        db $F0,$0F
+        db $F0,$2F
+        db $E0,$2F
+        db $E0,$1F
+        db $E0,$17
+        db $E4,$47
+        db $E3,$87
+        db $C0,$07
+        db $E0,$0F
+        db $F0,$0F
+        db $F8,$0F
+        db $F8,$0F
+Side1Pixels:
+        db $00,$00
+        db $03,$C0
+        db $07,$E0
+        db $07,$F0
+        db $0F,$F0
+        db $0F,$D0
+        db $1F,$D0
+        db $1F,$E0
+        db $1F,$E8
+        db $1B,$B8
+        db $1C,$78
+        db $3F,$F8
+        db $1F,$F0
+        db $0F,$F0
+        db $07,$F0
+        db $07,$F0
+
+Side2Mask:
+        db $FF,$FF
+        db $FC,$3F
+        db $F8,$1F
+        db $F8,$0F
+        db $F0,$2F
+        db $F0,$2F
+        db $E0,$0F
+        db $E0,$1F
+        db $E0,$17
+        db $E4,$47
+        db $E3,$87
+        db $C0,$07
+        db $E0,$0F
+        db $F0,$0F
+        db $F8,$0F
+        db $F8,$0F
+Side2Pixels:
+        db $00,$00
+        db $03,$C0
+        db $07,$E0
+        db $07,$F0
+        db $0F,$D0
+        db $0F,$D0
+        db $1F,$F0
+        db $1F,$E0
+        db $1F,$E8
+        db $1B,$B8
+        db $1C,$78
+        db $3F,$F8
+        db $1F,$F0
+        db $0F,$F0
+        db $07,$F0
+        db $07,$F0
 
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
@@ -330,5 +482,11 @@ RailingPositions:
 
 ScrollRow:
         db 0
+TokiX:
+        db 2                   ; horizontal byte column (pixel X = TokiX*8)
+TokiMode:
+        db 0                   ; 0 = confirmed front start sprite, 1 = side view
+TokiFrame:
+        db 0                   ; 0 = side frame 25, 1 = side frame 41
 
         SAVESNA "tokitori.sna",Start
