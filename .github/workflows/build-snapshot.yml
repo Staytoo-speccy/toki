@@ -41,6 +41,13 @@ jobs:
           echo "Snapshot created:"
           ls -lh tokitori.sna
 
+      - name: Upload snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tokitori-sna
+          path: tokitori.sna
+          if-no-files-found: error
+
       - name: Commit updated snapshot
         run: |
           git config user.name "github-actions[bot]"
@@ -50,12 +57,6 @@ jobs:
             echo "Snapshot is unchanged."
           else
             git commit -m "Build tokitori.sna from tokitori.asm"
+            git pull --rebase origin main
             git push
           fi
-
-      - name: Upload snapshot artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: tokitori-sna
-          path: tokitori.sna
-          if-no-files-found: error
