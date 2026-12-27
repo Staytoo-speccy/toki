@@ -142,20 +142,24 @@ WalkRight:
         ld a,(TokiX)
         inc a
         ld (TokiX),a
+
+        ; Eight distinct animation phases across the eight one-pixel steps.
         ld a,(TokiWalkFrame)
-        cp 6
-        jr nc,.FrameReady
+        ld e,a
+        ld d,0
+        ld hl,WalkRightFrames
+        add hl,de
+        ld a,(hl)
+        ld (TokiSpriteId),a
+        ld a,(TokiWalkFrame)
         inc a
         ld (TokiWalkFrame),a
-.FrameReady:
-        add a,42                 ; mirrored walking sprites are IDs 43..48
-        ld (TokiSpriteId),a
+
         call ReplaceToki
         ld a,(TokiSteps)
         dec a
         ld (TokiSteps),a
         jr nz,.WalkPixel
-        call SetIdleRight
         ret
 
 WalkLeft:
@@ -177,22 +181,32 @@ WalkLeft:
         ld a,(TokiX)
         dec a
         ld (TokiX),a
+
+        ; Mirroring is only used for right-facing walk frames.
         ld a,(TokiWalkFrame)
-        cp 6
-        jr nc,.FrameReady
+        ld e,a
+        ld d,0
+        ld hl,WalkLeftFrames
+        add hl,de
+        ld a,(hl)
+        ld (TokiSpriteId),a
+        ld a,(TokiWalkFrame)
         inc a
         ld (TokiWalkFrame),a
-.FrameReady:
-        ld (TokiSpriteId),a
+
         call ReplaceToki
         ld a,(TokiSteps)
         dec a
         ld (TokiSteps),a
         jr nz,.WalkPixel
-        call SetIdleLeft
         ret
 .AtLeftEdge:
         ret
+
+WalkRightFrames:
+        db 25,43,44,45,46,47,48,25
+WalkLeftFrames:
+        db 26,1,2,3,4,5,6,26
 
 SetIdleRight:
         ld a,25
@@ -427,93 +441,13 @@ PrepareTokiSprite:
 ; Flicker-free replacement: erase and redraw each scanline in one pass.
 ; There is never a full 16-row gap with Toki missing from the screen.
 ReplaceToki:
-        call PrepareTokiSprite
-        ld hl,ShiftMaskBuffer
-        ld de,ShiftPixelBuffer
-        ld iy,SpriteUndoBuffer
-        ld b,48
-        ld a,16
-.Line:
-        push af
-
-        ; Remove this scanline at its OLD byte position.
-        push iy
-        ld a,(OldTokiByteX)
-        ld c,a
-        push bc
-        call GetScreenAddress
-        pop bc
-        ld a,(iy+0)
-        xor (ix+0)
-        ld (ix+0),a
-        inc iy
-        ld a,(iy+0)
-        xor (ix+1)
-        ld (ix+1),a
-        inc iy
-        ld a,(iy+0)
-        xor (ix+2)
-        ld (ix+2),a
-        inc iy
-        pop iy
-
-        ; Immediately draw the matching NEW scanline at the new position.
-        ld a,(TokiByteX)
-        ld c,a
-        push bc
-        push hl
-        call GetScreenAddress
-        pop hl
-        pop bc
-        ld a,(ix+0)
-        and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+0)
-        xor c
-        ld (iy+0),a
-        ld (ix+0),c
-        inc iy
-        inc hl
-        inc de
-        ld a,(ix+1)
-        and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+1)
-        xor c
-        ld (iy+0),a
-        ld (ix+1),c
-        inc iy
-        inc hl
-        inc de
-        ld a,(ix+2)
-        and (hl)
-        ld c,a
-        ld a,(de)
-        or c
-        ld c,a
-        ld a,(ix+2)
-        xor c
-        ld (iy+0),a
-        ld (ix+2),c
-        inc iy
-        inc hl
-        inc de
-
-        pop af
-        inc b
-        dec a
-        jp nz,.Line
-
-        ; Rebuild map colours after the bitmap update, then colour Toki.
-        ; This prevents old attribute cells being left behind at byte edges.
+        ; Dizzy-style background restoration: erase the complete old sprite
+        ; from its saved XOR buffer, rebuild map attributes, then draw the
+        ; complete new sprite and save its new background mask. Never expose
+        ; a scanline-by-scanline erase/draw tear.
+        call ClearToki
         call DrawMap
-        call SetTokiAttributes
+        call DrawToki
         ret
 
 ; Convert one 16x16 1bpp sprite into 3-byte-wide shifted mask/pixel buffers.
