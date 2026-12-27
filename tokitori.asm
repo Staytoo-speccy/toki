@@ -185,9 +185,7 @@ DrawToki:
         add hl,de
         ld b,2
 .BottomAttr:
-        ld a,(hl)
-        and $38
-        or $47
+        ld a,$47               ; black PAPER, BRIGHT WHITE INK
         ld (hl),a
         inc hl
         djnz .BottomAttr
