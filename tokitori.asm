@@ -125,9 +125,10 @@ DrawMap:
 ; head/body figure. Spectrum has one INK per 8x8 cell, so this is a restrained
 ; colour approximation: a white wing/highlight area at upper-left and yellow
 ; for the remaining body. PAPER is preserved around the extracted silhouette.
-; Toki - exact alpha silhouette from sprites/40_front_surprised.png.
-; Original 16x16 pixels are converted to a monochrome Spectrum sprite.
-; Transparent pixels preserve the level bitmap; opaque pixels are white.
+; Toki - 1bpp conversion of sprites/40_front_surprised.png.
+; Bright source pixels become WHITE INK; dark brown details are cleared
+; to the existing PAPER colour so facial details remain visible.
+; Alpha-transparent pixels preserve the original level bitmap.
 ; ---------------------------------------------------------------------------
 DrawToki:
         ; Set BRIGHT WHITE INK in all four 8x8 attribute cells.
@@ -228,22 +229,22 @@ TokiMask:
         db $C1,$83       ; row 15
 
 TokiPixels:
-        db $03,$C0
-        db $07,$E0
-        db $07,$E0
-        db $0F,$F0
-        db $7F,$FE
-        db $FF,$FF
-        db $FF,$FF
-        db $FF,$FF
-        db $5F,$FA
-        db $1F,$F8
-        db $1F,$F8
-        db $0F,$F0
-        db $0F,$F0
-        db $1F,$F8
-        db $3F,$FC
-        db $3E,$7C
+        db $03,$C0       ; row 0
+        db $07,$E0       ; row 1
+        db $07,$E0       ; row 2
+        db $0D,$B0       ; row 3
+        db $0D,$B0       ; row 4
+        db $7F,$FE       ; row 5
+        db $FE,$7F       ; row 6 - preserve dark eye/detail pixels as PAPER
+        db $FC,$3F       ; row 7 - preserve dark eye/detail pixels as PAPER
+        db $5E,$7A       ; row 8
+        db $1F,$F8       ; row 9
+        db $1F,$F8       ; row 10
+        db $0F,$F0       ; row 11
+        db $0F,$F0       ; row 12
+        db $1F,$F8       ; row 13
+        db $3F,$FC       ; row 14
+        db $3E,$7C       ; row 15
 
 Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
         db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
