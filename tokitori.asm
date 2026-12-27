@@ -355,10 +355,13 @@ DrawToki:
         pop hl
         ; Save original XOR drawn byte so ClearToki can restore the
         ; exact background with XOR. Keep ShiftMaskBuffer untouched.
+        ; B is a temporary here; the row's BC is restored below.
         ld a,(ix+0)             ; original screen byte
         ld c,a
         and (hl)                ; preserve transparent pixels
-        or (de)                 ; add opaque sprite pixels
+        ld b,a
+        ld a,(de)
+        or b                    ; add opaque sprite pixels
         ld (ix+0),a
         xor c                   ; original XOR new screen byte
         ld (iy+0),a
@@ -368,7 +371,9 @@ DrawToki:
         ld a,(ix+1)
         ld c,a
         and (hl)
-        or (de)
+        ld b,a
+        ld a,(de)
+        or b
         ld (ix+1),a
         xor c
         ld (iy+0),a
@@ -378,7 +383,9 @@ DrawToki:
         ld a,(ix+2)
         ld c,a
         and (hl)
-        or (de)
+        ld b,a
+        ld a,(de)
+        or b
         ld (ix+2),a
         xor c
         ld (iy+0),a
