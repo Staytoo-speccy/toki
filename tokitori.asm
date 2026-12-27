@@ -61,7 +61,7 @@ CheckP:
         bit 0,a
         jp nz,MainLoop
 
-        ; Face right on the first press, then walk on that same press.
+        ; First P press only turns Toki to face right.
         ld a,(TokiMode)
         or a
         jr nz,.WalkRight
@@ -70,6 +70,8 @@ CheckP:
         xor a
         ld (TokiFrame),a
         call DrawToki
+        call WaitPRelease         ; don't treat a held P as a second press
+        jp MainLoop
 
 .WalkRight:
         ; Each press (or held-key repeat) moves exactly eight pixels.
