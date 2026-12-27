@@ -32,6 +32,7 @@ MainLoop:
         ld a,(ScrollRow)
         or a
         jr z,MainLoop
+        call ClearToki
         dec a
         ld (ScrollRow),a
         call DrawMap
@@ -48,6 +49,7 @@ CheckA:
         ld a,(ScrollRow)
         cp 8
         jr nc,MainLoop
+        call ClearToki
         inc a
         ld (ScrollRow),a
         call DrawMap
@@ -87,8 +89,7 @@ CheckP:
         ei
         halt
         di
-        call ClearToki
-        call DrawMap            ; restore attributes at the previous position
+        call ClearToki          ; restore saved pixels and attributes at old position
         ld a,(TokiX)
         inc a
         ld (TokiX),a
@@ -194,7 +195,8 @@ DrawMap:
 ; the terrain attributes after Toki moves away.
 ; ---------------------------------------------------------------------------
 DrawToki:
-        ; Set black PAPER / bright white INK in every attribute cell touched.
+        ; Save the attributes underneath Toki before setting his white-on-black
+        ; cells. As in Dizzy, the old screen contents are restored from a buffer.
         ld a,(TokiX)
         srl a
         srl a
@@ -209,11 +211,16 @@ DrawToki:
         jr z,.TopCount
         inc b
 .TopCount:
-.TopAttr:
+        ld iy,TokiAttrBuffer
+.SaveTopAttr:
+        ld a,(hl)
+        ld (iy+0),a
+        inc iy
         ld a,$47
         ld (hl),a
         inc hl
-        djnz .TopAttr
+        djnz .SaveTopAttr
+
         ld a,(TokiX)
         srl a
         srl a
@@ -228,13 +235,16 @@ DrawToki:
         jr z,.BottomCount
         inc b
 .BottomCount:
-.BottomAttr:
+.SaveBottomAttr:
+        ld a,(hl)
+        ld (iy+0),a
+        inc iy
         ld a,$47
         ld (hl),a
         inc hl
-        djnz .BottomAttr
+        djnz .SaveBottomAttr
 
-        ; Remember byte X and pixel phase.
+        ; Remember byte X and pixel phase for the matching erase operation.
         ld a,(TokiX)
         ld c,a
         and 7
@@ -245,7 +255,8 @@ DrawToki:
         srl a
         ld (TokiByteX),a
 
-        ; Select source frame and add phase*48 to both source pointers.
+        ; Save OLD XOR NEW for every byte changed by the masked sprite draw.
+        ld iy,SpriteUndoBuffer
         ld a,(TokiMode)
         or a
         jr z,.Front
@@ -276,20 +287,15 @@ DrawToki:
         pop de
         pop hl
         add hl,bc
-        jr .DrawSide
-.Front:
-        ld hl,TokiMask
-        ld de,TokiPixels
-        jr .DrawFront
-.DrawSide:
-        ; Side frames use three bytes per scanline for pixel alignment.
+
         ld a,(TokiByteX)
         ld c,a
         ld b,48
-        ld iy,16
+        ld a,16
 .LineSide:
+        push af
         push bc
-        push hl                    ; GetScreenAddress uses HL; preserve mask pointer
+        push hl
         call GetScreenAddress
         pop hl
         ld a,(ix+0)
@@ -297,7 +303,12 @@ DrawToki:
         ld c,a
         ld a,(de)
         or c
-        ld (ix+0),a
+        ld c,a
+        ld a,(ix+0)
+        xor c
+        ld (iy+0),a
+        ld (ix+0),c
+        inc iy
         inc hl
         inc de
         ld a,(ix+1)
@@ -305,7 +316,12 @@ DrawToki:
         ld c,a
         ld a,(de)
         or c
-        ld (ix+1),a
+        ld c,a
+        ld a,(ix+1)
+        xor c
+        ld (iy+0),a
+        ld (ix+1),c
+        inc iy
         inc hl
         inc de
         ld a,(ix+2)
@@ -313,25 +329,32 @@ DrawToki:
         ld c,a
         ld a,(de)
         or c
-        ld (ix+2),a
+        ld c,a
+        ld a,(ix+2)
+        xor c
+        ld (iy+0),a
+        ld (ix+2),c
+        inc iy
         inc hl
         inc de
         pop bc
+        pop af
         inc b
-        dec iy
-        ld a,iyl
-        or a
+        dec a
         jr nz,.LineSide
         ret
-.DrawFront:
-        ; The confirmed front sprite is two bytes wide per scanline.
+
+.Front:
+        ld hl,TokiMask
+        ld de,TokiPixels
         ld a,(TokiByteX)
         ld c,a
         ld b,48
-        ld iy,16
+        ld a,16
 .LineFront:
+        push af
         push bc
-        push hl                    ; GetScreenAddress uses HL; preserve mask pointer
+        push hl
         call GetScreenAddress
         pop hl
         ld a,(ix+0)
@@ -339,7 +362,12 @@ DrawToki:
         ld c,a
         ld a,(de)
         or c
-        ld (ix+0),a
+        ld c,a
+        ld a,(ix+0)
+        xor c
+        ld (iy+0),a
+        ld (ix+0),c
+        inc iy
         inc hl
         inc de
         ld a,(ix+1)
@@ -347,106 +375,97 @@ DrawToki:
         ld c,a
         ld a,(de)
         or c
-        ld (ix+1),a
+        ld c,a
+        ld a,(ix+1)
+        xor c
+        ld (iy+0),a
+        ld (ix+1),c
+        inc iy
         inc hl
         inc de
+        ; Front sprite occupies two bytes; the third saved delta is zero.
+        ld (iy+0),0
+        inc iy
         pop bc
+        pop af
         inc b
-        dec iy
-        ld a,iyl
-        or a
+        dec a
         jr nz,.LineFront
         ret
 
 ClearToki:
-        ; Erase only the opaque pixels of the OLD sprite by applying its
-        ; transparency mask. This preserves neighbouring bitmap data.
-        ld a,(TokiMode)
-        or a
-        jr nz,.ClearSide
-
-        ; Front-facing sprite: two bytes per scanline.
-        ld hl,TokiMask
-        ld a,(TokiX)
-        srl a
-        srl a
-        srl a
+        ; Dizzy-style erase: XOR the saved OLD^NEW deltas back into the
+        ; exact screen addresses occupied by the previous Toki image.
+        ld a,(TokiByteX)
         ld c,a
         ld b,48
-        ld iy,16
-.ClearFrontLine:
+        ld iy,SpriteUndoBuffer
+        ld a,16
+.ClearLine:
+        push af
         push bc
-        push hl
         call GetScreenAddress
-        pop hl
-        ld a,(ix+0)
-        and (hl)
-        ld (ix+0),a
-        inc hl
-        ld a,(ix+1)
-        and (hl)
-        ld (ix+1),a
         pop bc
-        inc b
-        dec iy
-        ld a,iyl
-        or a
-        jr nz,.ClearFrontLine
-        ret
-
-.ClearSide:
-        ; Side-facing sprite: select the exact old animation frame and phase.
-        ld a,(TokiFrame)
-        or a
-        jr nz,.ClearSide2
-        ld hl,Side1MaskShifted
-        jr .ClearSideSelected
-.ClearSide2:
-        ld hl,Side2MaskShifted
-.ClearSideSelected:
-        push hl
-        ld a,(TokiPhase)
-        add a,a
-        ld l,a
-        ld h,0
-        ld bc,PhaseOffsets
-        add hl,bc
-        ld c,(hl)
-        inc hl
-        ld b,(hl)
-        pop hl
-        add hl,bc
-
-        ld a,(TokiX)
-        srl a
-        srl a
-        srl a
-        ld c,a
-        ld b,48
-        ld iy,16
-.ClearSideLine:
-        push bc
-        push hl
-        call GetScreenAddress
-        pop hl
-        ld a,(ix+0)
-        and (hl)
+        ld a,(iy+0)
+        xor (ix+0)
         ld (ix+0),a
-        inc hl
-        ld a,(ix+1)
-        and (hl)
+        inc iy
+        ld a,(iy+0)
+        xor (ix+1)
         ld (ix+1),a
-        inc hl
-        ld a,(ix+2)
-        and (hl)
+        inc iy
+        ld a,(iy+0)
+        xor (ix+2)
         ld (ix+2),a
-        inc hl
-        pop bc
+        inc iy
+        pop af
         inc b
-        dec iy
-        ld a,iyl
+        dec a
+        jr nz,.ClearLine
+
+        ; Restore the original colour attributes saved by DrawToki.
+        ld a,(TokiX)
+        srl a
+        srl a
+        srl a
+        ld e,a
+        ld d,0
+        ld hl,$5800+6*32
+        add hl,de
+        ld a,(TokiPhase)
         or a
-        jr nz,.ClearSideLine
+        ld b,2
+        jr z,.RestoreTopCount
+        inc b
+.RestoreTopCount:
+        ld iy,TokiAttrBuffer
+.RestoreTopAttr:
+        ld a,(iy+0)
+        ld (hl),a
+        inc iy
+        inc hl
+        djnz .RestoreTopAttr
+
+        ld a,(TokiX)
+        srl a
+        srl a
+        srl a
+        ld e,a
+        ld d,0
+        ld hl,$5800+7*32
+        add hl,de
+        ld a,(TokiPhase)
+        or a
+        ld b,2
+        jr z,.RestoreBottomCount
+        inc b
+.RestoreBottomCount:
+.RestoreBottomAttr:
+        ld a,(iy+0)
+        ld (hl),a
+        inc iy
+        inc hl
+        djnz .RestoreBottomAttr
         ret
 
 ; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
@@ -756,4 +775,8 @@ TokiByteX:
         db 2
 TokiSteps:
         db 0
+SpriteUndoBuffer:
+        defs 48,0
+TokiAttrBuffer:
+        defs 6,0
         SAVESNA "tokitori.sna",Start
