@@ -676,7 +676,4 @@ TokiByteX:
         db 2
 TokiSteps:
         db 0
-PhaseOffsets:
-        dw 0,48,96,144,192,240,288,336
-
         SAVESNA "tokitori.sna",Start
