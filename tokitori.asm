@@ -207,6 +207,20 @@ CheckSupportTile:
         cp 32
         jr nc,.NoSupport
         ld c,a
+
+        ; The waterfall's top lip is a landing surface even though it
+        ; remains drawn as water. Map row 12, columns 10-15 (1-based).
+        ld a,(FallMapRow)
+        cp 11
+        jr nz,.CheckMapTile
+        ld a,c
+        cp 9
+        jr c,.CheckMapTile
+        cp 15
+        jr nc,.CheckMapTile
+        jr .Solid
+
+.CheckMapTile:
         ld a,(FallMapRow)
         ld l,a
         ld h,0
