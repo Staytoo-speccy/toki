@@ -805,13 +805,6 @@ GetCleanLine:
         ld h,a
         ld a,b
         and $38
-        rrca
-        rrca
-        rrca
-        add a,h
-        ld h,a
-        ld a,b
-        and $38
         rlca
         rlca
         ld l,a
