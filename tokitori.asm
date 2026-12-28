@@ -318,12 +318,17 @@ DrawMap:
         inc hl
         cp '6'
         jr z,.LogColour
+        cp '1'
+        jr z,.WaterColour
         sub '0'
         ld c,a
         add a,a
         add a,a
         add a,a
         or c                      ; PAPER and INK same colour
+        jr .StoreColour
+.WaterColour:
+        ld a,$76                  ; BRIGHT CYAN water (PAPER + INK)
         jr .StoreColour
 .LogColour:
         ld a,$52                  ; BRIGHT RED for log rings
@@ -480,11 +485,10 @@ PrepareFrame:
         jr z,.TopDone
         ld (hl),$47
 .TopDone:
-        ; Lower 8 pixels are submerged: match the water tile attribute.
-        ; Water tiles use $09 (blue paper + blue ink), so Toki blends into them.
+        ; Lower 8 pixels are submerged: match the bright-cyan water attribute.
         ld hl,OutAttr+4
         add hl,de
-        ld a,$09
+        ld a,$76
         ld (hl),a
         inc hl
         ld (hl),a
@@ -492,7 +496,7 @@ PrepareFrame:
         ld a,(TokiPhase)
         or a
         jr z,.AttrDone
-        ld (hl),$09
+        ld (hl),$76
 .AttrDone:
         ; --- apply mask, then pixels
         ld hl,SpriteMaskPointers
