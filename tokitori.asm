@@ -119,40 +119,40 @@ SetSprite:
 ; support him; water, ladders and background do not.
 CheckFall:
 .CheckSupport:
-        ld a,(TokiX)
-        add a,8
-        srl a
-        srl a
-        srl a
-        ld c,a                 ; centre tile column
+        ; Determine the map row immediately below Toki's feet.
         ld a,(TokiY)
         add a,16
         srl a
         srl a
         srl a
-        ld b,a                 ; screen tile row beneath feet
+        ld b,a
         ld a,(ScrollRow)
         add a,b
         cp 32
         jr nc,.StartFall
-        ld l,a
-        ld h,0
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        add hl,hl             ; map row * 32
-        ld b,0
-        add hl,bc             ; add centre column
-        ld de,Map
-        add hl,de
-        ld a,(hl)
-        cp '2'
-        jr z,.Supported
-        cp '4'
-        jr z,.Supported
-        cp '6'
-        jr z,.Supported
+        ld (FallMapRow),a
+
+        ; Left foot tile = floor(TokiX / 8).
+        ld a,(TokiX)
+        srl a
+        srl a
+        srl a
+        ld (FallCol1),a
+        ; Right foot tile = floor((TokiX + 15) / 8).
+        ld a,(TokiX)
+        add a,15
+        srl a
+        srl a
+        srl a
+        ld (FallCol2),a
+
+        ; Either foot on solid terrain is enough to keep Toki up.
+        ld a,(FallCol1)
+        call CheckSupportTile
+        jr c,.Supported
+        ld a,(FallCol2)
+        call CheckSupportTile
+        jr c,.Supported
 
 .StartFall:
         ld a,(FallActive)
@@ -203,6 +203,38 @@ CheckFall:
         ld a,26
 .Land:
         jp SetSprite
+
+; Input A = map column. Carry means solid support (earth, grass, log).
+; Water, ladders and background are non-solid.
+CheckSupportTile:
+        cp 32
+        jr nc,.NoSupport
+        ld c,a
+        ld a,(FallMapRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld b,0
+        add hl,bc
+        ld de,Map
+        add hl,de
+        ld a,(hl)
+        cp '2'
+        jr z,.Solid
+        cp '4'
+        jr z,.Solid
+        cp '6'
+        jr z,.Solid
+.NoSupport:
+        or a
+        ret
+.Solid:
+        scf
+        ret
 
 WalkRight:
         ld a,(TokiX)
@@ -923,6 +955,12 @@ TokiY:
 FallFrame:
         db 0
 FallActive:
+        db 0
+FallMapRow:
+        db 0
+FallCol1:
+        db 0
+FallCol2:
         db 0
 TokiSpriteId:
         db 40
