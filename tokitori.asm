@@ -305,9 +305,13 @@ DrawMap:
         ld de,LayerMap-Map
         add ix,de
         ld de,$5800
+        xor a
+        ld (DrawRow),a
         ld b,24
 .Row:
         push bc
+        xor a
+        ld (DrawCol),a
         ld b,32
 .Col:
         ld a,(ix+0)
@@ -328,8 +332,20 @@ DrawMap:
         or c                      ; PAPER and INK same colour
         jr .StoreColour
 .WaterColour:
-        ld a,$76                  ; BRIGHT CYAN water (PAPER + INK)
+        ; Only map row 11, columns 10-15 (1-based) is walkable water.
+        ; All other water keeps the original dark-blue attribute.
+        ld a,(DrawRow)
+        cp 10
+        jr nz,.NormalWater
+        ld a,(DrawCol)
+        cp 9
+        jr c,.NormalWater
+        cp 15
+        jr nc,.NormalWater
+        ld a,$76                  ; BRIGHT CYAN walkable water
         jr .StoreColour
+.NormalWater:
+        ld a,$09                  ; original blue water
 .LogColour:
         ld a,$52                  ; BRIGHT RED for log rings
         jr .StoreColour
@@ -340,8 +356,14 @@ DrawMap:
 .StoreColour:
         ld (de),a
         inc de
+        ld a,(DrawCol)
+        inc a
+        ld (DrawCol),a
         djnz .Col
         pop bc
+        ld a,(DrawRow)
+        inc a
+        ld (DrawRow),a
         djnz .Row
         ret
 
@@ -485,10 +507,10 @@ PrepareFrame:
         jr z,.TopDone
         ld (hl),$47
 .TopDone:
-        ; Lower 8 pixels are submerged: match the bright-cyan water attribute.
+        ; Lower 8 pixels are submerged: retain the original blue-water attribute.
         ld hl,OutAttr+4
         add hl,de
-        ld a,$76
+        ld a,$09
         ld (hl),a
         inc hl
         ld (hl),a
@@ -496,7 +518,7 @@ PrepareFrame:
         ld a,(TokiPhase)
         or a
         jr z,.AttrDone
-        ld (hl),$76
+        ld (hl),$09
 .AttrDone:
         ; --- apply mask, then pixels
         ld hl,SpriteMaskPointers
@@ -743,6 +765,10 @@ RailingCount:
 RailingPositions:
         db 8,7,9,7,10,7
 
+DrawRow:
+        db 0
+DrawCol:
+        db 0
 ScrollRow:
         db 0
 TokiX:
