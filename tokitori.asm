@@ -348,6 +348,7 @@ DrawMap:
         jr .StoreColour
 .NormalWater:
         ld a,$09                  ; original blue water
+        jr .StoreColour
 .LadderColour:
         ld a,$1B                  ; MAGENTA ladders (PAPER + INK)
         jr .StoreColour
