@@ -835,6 +835,15 @@ GetCleanLine:
         rlca
         add a,h
         ld h,a
+        ; The character-row bits contribute to BOTH address bytes.
+        ; Their low part goes into H; their upper part goes into L.
+        ld a,b
+        and $38
+        rrca
+        rrca
+        rrca
+        add a,h
+        ld h,a
         ld a,b
         and $38
         rlca
