@@ -62,18 +62,7 @@ CheckA:
         jr MainLoop
 
 CheckP:
-        ; P/O are edge-triggered: arm only after BOTH keys are released.
-        ld bc,$DFFE
-        in a,(c)
-        and 3
-        cp 3
-        jr nz,.CheckArmed
-        ld a,1
-        ld (POArmed),a
-.CheckArmed:
-        ld a,(POArmed)
-        or a
-        jp z,MainLoop
+        ; P/O repeat for as long as the key is held
         ld bc,$DFFE
         in a,(c)
         bit 0,a
@@ -86,17 +75,14 @@ CheckP:
         call WalkRight
         jp MainLoop
 .TurnRight:
-        xor a                   ; turning needs a fresh key press
-        ld (POArmed),a
         call TurnLeftToRight
         jp MainLoop
 .FaceRight:
-        xor a
-        ld (POArmed),a
         ld a,1
         ld (TokiFacing),a
         ld a,25
         call SetSprite
+        call WaitFacing        ; so that a short tap only turns him
         jp MainLoop
 
 CheckO:
@@ -112,17 +98,14 @@ CheckO:
         call WalkLeft
         jp MainLoop
 .TurnLeft:
-        xor a                   ; turning needs a fresh key press
-        ld (POArmed),a
         call TurnRightToLeft
         jp MainLoop
 .FaceLeft:
         xor a
-        ld (POArmed),a
-        xor a
         ld (TokiFacing),a
         ld a,26
         call SetSprite
+        call WaitFacing        ; so that a short tap only turns him
         jp MainLoop
 
 SetSprite:
@@ -270,6 +253,16 @@ WaitAnimationFrame:
         halt
         di
         djnz .Wait
+        ret
+
+; Pause after turning from the front view, before walking starts.
+WaitFacing:
+        ld b,12
+.FacingWait:
+        ei
+        halt
+        di
+        djnz .FacingWait
         ret
 
 ; Walking frames are held slightly longer than turning frames.
@@ -752,8 +745,6 @@ TokiSpriteId:
         db 40
 TokiFacing:
         db 2                   ; 0 = left, 1 = right, 2 = front
-POArmed:
-        db 1
 TokiWalkFrame:
         db 0
 TokiPhase:
