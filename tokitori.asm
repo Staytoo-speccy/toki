@@ -344,7 +344,7 @@ DrawMap:
         jr c,.NormalWater
         cp 15
         jr nc,.NormalWater
-        ld a,$76                  ; BRIGHT CYAN walkable water
+        ld a,$6D                  ; BRIGHT CYAN walkable water
         jr .StoreColour
 .NormalWater:
         ld a,$09                  ; original blue water
