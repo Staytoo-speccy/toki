@@ -800,12 +800,17 @@ BlitFrame:
         pop af
         ld (TokiY),a
 
-        ; Restore all three possible old attribute rows from the clean copy.
+        ; Restore the old sprite's two or three attribute rows.
+        ld a,(OldTokiY)
+        and 7
+        ld b,2
+        jr z,.OldAttrRowsReady
+        inc b
+.OldAttrRowsReady:
         ld a,(OldTokiY)
         srl a
         srl a
         srl a
-        and 31
         ld l,a
         ld h,0
         add hl,hl
@@ -819,6 +824,7 @@ BlitFrame:
         add hl,de
         ld de,CleanAttr
         add hl,de              ; HL = clean attribute source
+        push hl
         ld a,(OldTokiY)
         srl a
         srl a
@@ -837,26 +843,7 @@ BlitFrame:
         ld de,$5800
         add hl,de              ; HL = screen attribute destination
         ex de,hl
-        ld hl,CleanAttr
-        ; Recompute source row + WinX.
-        ld a,(OldTokiY)
-        srl a
-        srl a
-        srl a
-        ld c,a
-        ld b,0
-        add hl,bc
-        ; Multiply row by 32.
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        add hl,hl
-        ld a,(WinX)
-        ld c,a
-        ld b,0
-        add hl,bc
-        ld b,3
+        pop hl                 ; HL = clean source, DE = screen destination
 .RestoreOldAttrRow:
         push bc
         ld bc,4
@@ -869,7 +856,7 @@ BlitFrame:
         pop bc
         djnz .RestoreOldAttrRow
 
-        ; Copy the newly composed three attribute rows to the screen.
+        ; Copy the newly composed attribute rows (2 or 3) to the screen.
         ld a,(TokiY)
         srl a
         srl a
@@ -890,7 +877,8 @@ BlitFrame:
         add hl,de
         ex de,hl
         ld hl,OutAttr
-        ld b,3
+        ld a,(AttrRows)
+        ld b,a
 .NewAttrRow:
         push bc
         ld bc,4
