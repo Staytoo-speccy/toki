@@ -54,7 +54,7 @@ CheckA:
         ld bc,$FDFE             ; keyboard row ASDFG
         in a,(c)
         bit 0,a
-        jr nz,CheckP
+        jr nz,CheckJump
         call WaitRelease
         ld a,(ScrollRow)
         cp 8
