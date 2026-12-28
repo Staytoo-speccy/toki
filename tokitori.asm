@@ -115,6 +115,95 @@ SetSprite:
         call ReplaceToki
         ret
 
+; Check the tile beneath Toki after a horizontal step. Earth, grass and logs
+; support him; water, ladders and background do not.
+CheckFall:
+.CheckSupport:
+        ld a,(TokiX)
+        add a,8
+        srl a
+        srl a
+        srl a
+        ld c,a                 ; centre tile column
+        ld a,(TokiY)
+        add a,16
+        srl a
+        srl a
+        srl a
+        ld b,a                 ; screen tile row beneath feet
+        ld a,(ScrollRow)
+        add a,b
+        cp 32
+        jr nc,.StartFall
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl             ; map row * 32
+        ld b,0
+        add hl,bc             ; add centre column
+        ld de,Map
+        add hl,de
+        ld a,(hl)
+        cp '2'
+        jr z,.Supported
+        cp '4'
+        jr z,.Supported
+        cp '6'
+        jr z,.Supported
+
+.StartFall:
+        ld a,(FallActive)
+        or a
+        jr nz,.FallStep
+        ld a,(TokiY)
+        cp 176
+        ret nc
+        ld a,1
+        ld (FallActive),a
+        xor a
+        ld (FallFrame),a
+.FallStep:
+        call WaitWalkFrame
+        ld a,(TokiY)
+        add a,8
+        cp 176
+        jr c,.StoreFallY
+        ld a,176
+.StoreFallY:
+        ld (TokiY),a
+        ld a,(FallFrame)
+        add a,30
+        ld (TokiSpriteId),a
+        call ReplaceToki
+        ld a,(FallFrame)
+        inc a
+        and 7
+        ld (FallFrame),a
+        ld a,(TokiY)
+        cp 176
+        jr nc,.ForceLand
+        jp .CheckSupport
+
+.Supported:
+        ld a,(FallActive)
+        or a
+        ret z
+.ForceLand:
+        xor a
+        ld (FallActive),a
+        ld a,(TokiFacing)
+        or a
+        jr z,.LandLeft
+        ld a,25
+        jr .Land
+.LandLeft:
+        ld a,26
+.Land:
+        jp SetSprite
+
 WalkRight:
         ld a,(TokiX)
         cp 224
@@ -150,6 +239,7 @@ WalkRight:
         dec a
         ld (TokiSteps),a
         jr nz,.WalkPixel
+        call CheckFall
         ret
 
 WalkLeft:
@@ -187,6 +277,7 @@ WalkLeft:
         dec a
         ld (TokiSteps),a
         jr nz,.WalkPixel
+        call CheckFall
         ret
 .AtLeftEdge:
         ret
@@ -374,14 +465,9 @@ DrawMap:
         ret
 
 ; ---------------------------------------------------------------------------
-; Flicker-free Toki renderer (16x16, horizontal pixel movement, fixed row Y=48)
-;   1. compose the whole result off-screen (slow part, screen untouched)
-;   2. HALT
-;   3. copy it while the beam is still in the top border
-; A 4-column window covers both old and new position, so there is no
-; separate erase step. Each screen byte is written only once.
-; Uses: TokiX, TokiSpriteId, TokiByteX, OldTokiByteX, TokiPhase,
-;       Sprite*Pointers (from your existing file)
+; Flicker-free Toki renderer (16x16, horizontal + 8-pixel vertical movement)
+; Compose each frame from a saved clean bitmap/attribute screen, then blit it.
+; TokiY is kept 8-pixel aligned so the sprite occupies exactly two attr rows.
 ; ---------------------------------------------------------------------------
 IM2_TABLE   EQU $FE00           ; 257 bytes, $FE00-$FF00
 IM2_HANDLER EQU $FDFD           ; EI : RETI
@@ -406,30 +492,20 @@ InitIM2:
         im 2
         ret
 
-; Save the clean background bitmap (pixel rows 48-63).
-; Call while Toki is NOT on screen.
+; Save the complete clean Spectrum bitmap and attribute area.
+; This lets Toki move vertically without ever erasing the visible frame.
 CaptureBitmap:
+        ld hl,$4000
         ld de,CleanBits
-        ld hl,$40C0             ; char row 6
-        call .CharRow
-        ld hl,$40E0             ; char row 7
-.CharRow:
-        ld a,8
-.Line:
-        push hl
-        ld bc,32
+        ld bc,6144
         ldir
-        pop hl
-        inc h
-        dec a
-        jr nz,.Line
         ret
 
 ; Call after every DrawMap: remember the clean colours, then draw Toki.
 Redraw:
-        ld hl,ROW6_ATTR
+        ld hl,$5800
         ld de,CleanAttr
-        ld bc,64
+        ld bc,768
         ldir
         ; fall through
 
@@ -468,27 +544,40 @@ PrepareFrame:
         sub b
         ld (WinOffset),a        ; 0 or 1
 
-        ; --- background bitmap -> OutBits (16 lines x 4 bytes)
-        ld a,(WinX)
-        ld e,a
-        ld d,0
-        ld hl,CleanBits
-        add hl,de
+        ; --- background bitmap -> OutBits (16 physical scanlines x 4 bytes)
+        xor a
+        ld (TokiLine),a
         ld de,OutBits
-        ld a,16
+        ld b,16
 .CopyLine:
+        push bc
+        call GetCleanLine
         ld bc,4
         ldir
-        ld bc,28
-        add hl,bc
-        dec a
-        jr nz,.CopyLine
+        pop bc
+        ld a,(TokiLine)
+        inc a
+        ld (TokiLine),a
+        djnz .CopyLine
 
-        ; --- background attributes -> OutAttr (2 rows x 4 bytes)
+        ; --- background attributes -> OutAttr (two character rows)
+        ld a,(TokiY)
+        srl a
+        srl a
+        srl a
+        and 31
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl             ; row * 32
         ld a,(WinX)
         ld e,a
         ld d,0
-        ld hl,CleanAttr
+        add hl,de
+        ld de,CleanAttr
         add hl,de
         ld de,OutAttr
         ld bc,4
@@ -637,52 +726,109 @@ ApplyPixels:
         djnz .Row
         ret
 
-; About 1500 T-states: finished long before the beam reaches pixel row 48.
+; Copy the two attribute rows, then the 16 bitmap scanlines at TokiY.
 BlitFrame:
+        ld a,(TokiY)
+        srl a
+        srl a
+        srl a
+        and 31
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl             ; row * 32
         ld a,(WinX)
         ld e,a
-        ld d,$58
-        add a,$C0
-        ld e,a
+        ld d,0
+        add hl,de
+        ld de,$5800
+        add hl,de
+        ex de,hl
         ld hl,OutAttr
-        ldi
-        ldi
-        ldi
-        ldi
-        ld a,(WinX)
-        add a,$E0
-        ld e,a
-        ld d,$58
-        ldi
-        ldi
-        ldi
-        ldi
+        ld bc,4
+        ldir
+        ex de,hl
+        ld bc,28
+        add hl,bc
+        ex de,hl
+        ld hl,OutAttr+4
+        ld bc,4
+        ldir
 
-        ld hl,OutBits
+        xor a
+        ld (TokiLine),a
+        ld de,OutBits
+        ld b,16
+.Line:
+        push bc
+        push de
+        call GetCleanLine
+        ld bc,CleanBits
+        or a
+        sbc hl,bc
+        ld bc,$4000
+        add hl,bc             ; convert saved-buffer offset to screen addr
+        pop de
+        ld bc,4
+        ldir
+        pop bc
+        ld a,(TokiLine)
+        inc a
+        ld (TokiLine),a
+        djnz .Line
+        ret
+
+; Return HL = CleanBits + bitmap offset for scanline TokiY+TokiLine,
+; and horizontal byte WinX. Spectrum bitmap interleaving is handled here.
+GetCleanLine:
+        ld a,(TokiY)
+        ld b,a
+        ld a,(TokiLine)
+        add a,b
+        ld b,a                 ; B = absolute pixel scanline
+        and $C0
+        rrca
+        rrca
+        rrca
+        ld h,a
+        ld a,b
+        and 7
+        rlca
+        rlca
+        rlca
+        rlca
+        rlca
+        add a,h
+        ld h,a
+        ld a,b
+        and $38
+        rrca
+        rrca
+        rrca
+        add a,h
+        ld h,a
+        ld a,b
+        and $38
+        rlca
+        rlca
+        ld l,a
         ld a,(WinX)
-        add a,$C0               ; char row 6
-        call .CharRow
-        ld a,(WinX)
-        add a,$E0               ; char row 7
-.CharRow:
-.LINE = 0
-        DUP 8
-        ld d,$40+.LINE
-        ld e,a
-        ldi
-        ldi
-        ldi
-        ldi
-.LINE = .LINE+1
-        EDUP
+        add a,l
+        ld l,a
+        ld bc,CleanBits
+        add hl,bc
         ret
 
 WinX:       db 0
 WinOffset:  db 0
+TokiLine:   db 0
 OutAttr:    defs 8,0
 OutBits:    defs 64,0
-CleanAttr:  defs 64,0
-CleanBits:  defs 512,0
+CleanAttr:  defs 768,0
+CleanBits:  defs 6144,0
 
 ; 32x32 tiles, one character per tile.
 Map:    db '22222222222222222222222222222222'
@@ -779,6 +925,12 @@ ScrollRow:
         db 0
 TokiX:
         db 16                  ; horizontal pixel coordinate
+TokiY:
+        db 48                  ; vertical pixel coordinate (8-pixel aligned)
+FallFrame:
+        db 0
+FallActive:
+        db 0
 TokiSpriteId:
         db 40
 TokiFacing:
