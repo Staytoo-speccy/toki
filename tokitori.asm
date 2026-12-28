@@ -947,18 +947,33 @@ GetCleanLine:
         add a,b                     ; absolute y
         ld c,a
 
-        ; H = (y & 7) | ((y & $C0) >> 3)
+        ; Spectrum bitmap high byte:
+        ; ((y & $C0) >> 3) + ((y & 7) << 5) + ((y & $38) >> 3)
         and 7
-        ld h,a
+        rlca
+        rlca
+        rlca
+        rlca
+        rlca
+        ld h,a                    ; (y & 7) << 5
+
+        ld a,c
+        and $38
+        rrca
+        rrca
+        rrca
+        add a,h
+        ld h,a                    ; add (y & $38) >> 3
+
         ld a,c
         and $C0
         rrca
         rrca
         rrca
         add a,h
-        ld h,a
+        ld h,a                    ; add (y & $C0) >> 3
 
-        ; L = ((y & $38) << 2) | WinX
+        ; L = ((y & $38) << 2) + WinX
         ld a,c
         and $38
         add a,a
