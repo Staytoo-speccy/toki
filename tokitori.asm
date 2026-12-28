@@ -815,6 +815,7 @@ BlitFrame:
         ex de,hl
         ld bc,4
         ldir
+        ex de,hl               ; DE must remain the next OutBits source line
         pop bc
         ld a,(TokiLine)
         inc a
