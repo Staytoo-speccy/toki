@@ -10,6 +10,10 @@
         DEVICE ZXSPECTRUM48
         ORG $8000
 
+; Walking speed: each 1-pixel step takes WALK_DELAY+1 TV frames.
+; 4 = original speed, 3 = a notch faster, 2 = fast.
+WALK_DELAY  EQU 3
+
 Start:
         di
         ld sp,IM2_HANDLER
@@ -74,8 +78,6 @@ CheckP:
         in a,(c)
         bit 0,a
         jr nz,CheckO
-        xor a
-        ld (POArmed),a
         ld a,(TokiFacing)
         or a
         jr z,.TurnRight
@@ -84,9 +86,13 @@ CheckP:
         call WalkRight
         jp MainLoop
 .TurnRight:
+        xor a                   ; turning needs a fresh key press
+        ld (POArmed),a
         call TurnLeftToRight
         jp MainLoop
 .FaceRight:
+        xor a
+        ld (POArmed),a
         ld a,1
         ld (TokiFacing),a
         ld a,25
@@ -98,8 +104,6 @@ CheckO:
         in a,(c)
         bit 1,a
         jp nz,MainLoop
-        xor a
-        ld (POArmed),a
         ld a,(TokiFacing)
         cp 1
         jr z,.TurnLeft
@@ -108,9 +112,13 @@ CheckO:
         call WalkLeft
         jp MainLoop
 .TurnLeft:
+        xor a                   ; turning needs a fresh key press
+        ld (POArmed),a
         call TurnRightToLeft
         jp MainLoop
 .FaceLeft:
+        xor a
+        ld (POArmed),a
         xor a
         ld (TokiFacing),a
         ld a,26
@@ -266,7 +274,7 @@ WaitAnimationFrame:
 
 ; Walking frames are held slightly longer than turning frames.
 WaitWalkFrame:
-        ld b,4
+        ld b,WALK_DELAY
 .WalkWait:
         ei
         halt
