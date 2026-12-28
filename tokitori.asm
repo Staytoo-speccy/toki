@@ -251,6 +251,51 @@ CheckSupportTile:
         scf
         ret
 
+
+; Input A = proposed leading-edge pixel X. Carry if the tile at Toki's
+; vertical centre is solid, preventing horizontal movement into walls/steps.
+CheckSideTile:
+        srl a
+        srl a
+        srl a
+        cp 32
+        jr nc,.SideClear
+        ld c,a
+        ld a,(TokiY)
+        add a,8
+        srl a
+        srl a
+        srl a
+        ld b,a
+        ld a,(ScrollRow)
+        add a,b
+        cp 32
+        jr nc,.SideClear
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld b,0
+        add hl,bc
+        ld de,Map
+        add hl,de
+        ld a,(hl)
+        cp '2'
+        jr z,.SideBlocked
+        cp '4'
+        jr z,.SideBlocked
+        cp '6'
+        jr z,.SideBlocked
+.SideClear:
+        or a
+        ret
+.SideBlocked:
+        scf
+        ret
+
 WalkRight:
         ld a,(TokiX)
         cp 224
@@ -262,6 +307,11 @@ WalkRight:
         ld a,8
         ld (TokiSteps),a
 .WalkPixel:
+        ; Check the tile at the leading edge before moving one pixel.
+        ld a,(TokiX)
+        add a,16
+        call CheckSideTile
+        jr c,.Blocked
         call WaitWalkFrame
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
@@ -288,6 +338,9 @@ WalkRight:
         jr nz,.WalkPixel
         call CheckFall
         ret
+.Blocked:
+        ld a,25
+        jp SetSprite
 
 WalkLeft:
         ld a,(TokiX)
@@ -299,6 +352,11 @@ WalkLeft:
         ld a,8
         ld (TokiSteps),a
 .WalkPixel:
+        ; Check the tile at the leading edge before moving one pixel.
+        ld a,(TokiX)
+        dec a
+        call CheckSideTile
+        jr c,.Blocked
         call WaitWalkFrame
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
@@ -325,6 +383,9 @@ WalkLeft:
         jr nz,.WalkPixel
         call CheckFall
         ret
+.Blocked:
+        ld a,26
+        jp SetSprite
 
 WalkRightFrames:
         db 25,43,44,45,46,47,48,25
