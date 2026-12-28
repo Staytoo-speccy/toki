@@ -123,7 +123,7 @@ SetSprite:
 ; support him; water, ladders and background do not.
 CheckFall:
 .CheckSupport:
-        ; Determine the map row immediately below Toki's feet.
+        ; Check the map tile immediately below Toki's feet.
         ld a,(TokiY)
         add a,16
         srl a
@@ -136,21 +136,18 @@ CheckFall:
         jr nc,.StartFall
         ld (FallMapRow),a
 
-        ; Left foot tile = floor(TokiX / 8).
+        ; Check both feet: either one on earth, grass or a log supports him.
         ld a,(TokiX)
         srl a
         srl a
         srl a
         ld (FallCol1),a
-        ; Right foot tile = floor((TokiX + 15) / 8).
         ld a,(TokiX)
         add a,15
         srl a
         srl a
         srl a
         ld (FallCol2),a
-
-        ; Either foot on solid terrain is enough to keep Toki up.
         ld a,(FallCol1)
         call CheckSupportTile
         jr c,.Supported
@@ -172,10 +169,10 @@ CheckFall:
 .FallStep:
         call WaitWalkFrame
         ld a,(TokiY)
-        add a,8
+        inc a                    ; one pixel per fall frame
         cp 176
         jr c,.StoreFallY
-        ld a,176
+        ld a,176                 ; safety limit at the bottom of the display
 .StoreFallY:
         ld (TokiY),a
         ld a,(FallFrame)
@@ -186,16 +183,12 @@ CheckFall:
         inc a
         and 7
         ld (FallFrame),a
-        ld a,(TokiY)
-        cp 176
-        jr nc,.ForceLand
         jp .CheckSupport
 
 .Supported:
         ld a,(FallActive)
         or a
         ret z
-.ForceLand:
         xor a
         ld (FallActive),a
         ld a,(TokiFacing)
@@ -550,6 +543,8 @@ ReplaceToki:
         call BlitFrame
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
+        ld a,(TokiY)
+        ld (OldTokiY),a
         ret
 
 PrepareFrame:
@@ -592,7 +587,7 @@ PrepareFrame:
         ld (TokiLine),a
         djnz .CopyLine
 
-        ; --- background attributes -> OutAttr (two character rows)
+        ; --- background attributes -> OutAttr (three character rows)
         ld a,(TokiY)
         srl a
         srl a
@@ -612,41 +607,56 @@ PrepareFrame:
         ld de,CleanAttr
         add hl,de
         ld de,OutAttr
+        ld b,3
+.AttrCopyRow:
+        push bc
         ld bc,4
         ldir
         ld bc,28
         add hl,bc
-        ld bc,4
-        ldir
-        ; black paper / bright white ink under the sprite
+        pop bc
+        djnz .AttrCopyRow
+
+        ; Apply Toki's attribute to the 2 or 3 rows/cells it actually covers.
+        ld a,(TokiY)
+        and 7
+        ld a,2
+        jr z,.HaveAttrRows
+        inc a
+.HaveAttrRows:
+        ld (AttrRows),a
+        ld a,(TokiPhase)
+        or a
+        ld a,2
+        jr z,.HaveAttrCols
+        inc a
+.HaveAttrCols:
+        ld (AttrCols),a
         ld a,(WinOffset)
         ld e,a
         ld d,0
         ld hl,OutAttr
         add hl,de
-        ld a,$47
-        ld (hl),a
-        inc hl
-        ld (hl),a
-        inc hl
-        ld a,(TokiPhase)
-        or a
-        jr z,.TopDone
+        ld a,(AttrRows)
+        ld b,a
+.PaintAttrRow:
+        push bc
+        ld a,(AttrCols)
+        ld c,a
+.PaintAttrCol:
         ld (hl),$47
-.TopDone:
-        ; Keep the whole Toki sprite in the same black/white attribute.
-        ld hl,OutAttr+4
+        inc hl
+        dec c
+        jr nz,.PaintAttrCol
+        ld a,(AttrCols)
+        ld e,a
+        ld a,32
+        sub e
+        ld e,a
+        ld d,0
         add hl,de
-        ld a,$47
-        ld (hl),a
-        inc hl
-        ld (hl),a
-        inc hl
-        ld a,(TokiPhase)
-        or a
-        jr z,.AttrDone
-        ld (hl),$47
-.AttrDone:
+        pop bc
+        djnz .PaintAttrRow
         ; --- apply mask, then pixels
         ld hl,SpriteMaskPointers
         call GetSpritePtr
@@ -760,6 +770,106 @@ ApplyPixels:
 
 ; Copy the two attribute rows, then the 16 bitmap scanlines at TokiY.
 BlitFrame:
+        ; Restore the previous 16 scanlines from the clean bitmap first.
+        ; This removes the old sprite even when its Y position was unaligned.
+        ld a,(TokiY)
+        push af
+        ld a,(OldTokiY)
+        ld (TokiY),a
+        xor a
+        ld (TokiLine),a
+        ld b,16
+.RestoreOldLine:
+        push bc
+        call GetCleanLine
+        push hl
+        ld bc,CleanBits
+        or a
+        sbc hl,bc
+        ld bc,$4000
+        add hl,bc             ; screen destination
+        pop de                ; clean bitmap source
+        ex de,hl
+        ld bc,4
+        ldir
+        pop bc
+        ld a,(TokiLine)
+        inc a
+        ld (TokiLine),a
+        djnz .RestoreOldLine
+        pop af
+        ld (TokiY),a
+
+        ; Restore all three possible old attribute rows from the clean copy.
+        ld a,(OldTokiY)
+        srl a
+        srl a
+        srl a
+        and 31
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,(WinX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,CleanAttr
+        add hl,de              ; HL = clean attribute source
+        ld a,(OldTokiY)
+        srl a
+        srl a
+        srl a
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,(WinX)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,$5800
+        add hl,de              ; HL = screen attribute destination
+        ex de,hl
+        ld hl,CleanAttr
+        ; Recompute source row + WinX.
+        ld a,(OldTokiY)
+        srl a
+        srl a
+        srl a
+        ld c,a
+        ld b,0
+        add hl,bc
+        ; Multiply row by 32.
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,(WinX)
+        ld c,a
+        ld b,0
+        add hl,bc
+        ld b,3
+.RestoreOldAttrRow:
+        push bc
+        ld bc,4
+        ldir
+        ld bc,28
+        add hl,bc
+        ex de,hl
+        add hl,bc
+        ex de,hl
+        pop bc
+        djnz .RestoreOldAttrRow
+
+        ; Copy the newly composed three attribute rows to the screen.
         ld a,(TokiY)
         srl a
         srl a
@@ -771,7 +881,7 @@ BlitFrame:
         add hl,hl
         add hl,hl
         add hl,hl
-        add hl,hl             ; row * 32
+        add hl,hl
         ld a,(WinX)
         ld e,a
         ld d,0
@@ -780,16 +890,20 @@ BlitFrame:
         add hl,de
         ex de,hl
         ld hl,OutAttr
+        ld b,3
+.NewAttrRow:
+        push bc
         ld bc,4
         ldir
-        ex de,hl
         ld bc,28
         add hl,bc
         ex de,hl
-        ld hl,OutAttr+4
-        ld bc,4
-        ldir
+        add hl,bc
+        ex de,hl
+        pop bc
+        djnz .NewAttrRow
 
+        ; Blit the new 16-line bitmap frame over the restored background.
         xor a
         ld (TokiLine),a
         ld de,OutBits
@@ -802,12 +916,11 @@ BlitFrame:
         or a
         sbc hl,bc
         ld bc,$4000
-        add hl,bc             ; convert saved-buffer offset to screen addr
+        add hl,bc
         pop de
-        ex de,hl               ; HL = OutBits source, DE = screen destination
+        ex de,hl
         ld bc,4
         ldir
-        ex de,hl               ; restore DE = next OutBits source position
         pop bc
         ld a,(TokiLine)
         inc a
@@ -852,7 +965,9 @@ GetCleanLine:
 WinX:       db 0
 WinOffset:  db 0
 TokiLine:   db 0
-OutAttr:    defs 8,0
+OutAttr:    defs 12,0
+AttrRows:   db 0
+AttrCols:   db 0
 OutBits:    defs 64,0
 CleanAttr:  defs 768,0
 CleanBits:  defs 6144,0
@@ -953,7 +1068,9 @@ ScrollRow:
 TokiX:
         db 16                  ; horizontal pixel coordinate
 TokiY:
-        db 48                  ; vertical pixel coordinate (8-pixel aligned)
+        db 48                  ; vertical pixel coordinate
+OldTokiY:
+        db 48                  ; previous sprite top, for background restoration
 FallFrame:
         db 0
 FallActive:
