@@ -410,15 +410,20 @@ JumpRight:
 JumpLeft:
         ld a,(TokiY)
         ld (JumpStartY),a
-        ld b,4
+        ld a,4
+        ld (JumpSteps),a
 .Up:
         call WaitWalkFrame
         ld a,(TokiY)
         dec a
         ld (TokiY),a
         call JumpPose
-        djnz .Up
-        ld b,8
+        ld a,(JumpSteps)
+        dec a
+        ld (JumpSteps),a
+        jr nz,.Up
+        ld a,8
+        ld (JumpSteps),a
 .Move:
         ld a,(TokiX)
         dec a
@@ -431,7 +436,10 @@ JumpLeft:
         ld a,26
         ld (TokiSpriteId),a
         call ReplaceToki
-        djnz .Move
+        ld a,(JumpSteps)
+        dec a
+        ld (JumpSteps),a
+        jr nz,.Move
         jp JumpFinish
 
 .Blocked:
