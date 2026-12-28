@@ -804,8 +804,10 @@ BlitFrame:
         ld bc,$4000
         add hl,bc             ; convert saved-buffer offset to screen addr
         pop de
+        ex de,hl               ; HL = OutBits source, DE = screen destination
         ld bc,4
         ldir
+        ex de,hl               ; restore DE = next OutBits source position
         pop bc
         ld a,(TokiLine)
         inc a
