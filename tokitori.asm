@@ -69,7 +69,7 @@ CheckJump:
         ; M = jump. P/O must be held with M for a directional jump.
         ld bc,$7FFE
         in a,(c)
-        bit 3,a
+        bit 2,a
         jp nz,CheckP
 
         ld bc,$DFFE
