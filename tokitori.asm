@@ -338,7 +338,7 @@ CheckCeiling:
         ld a,(ScrollRow)
         add a,b
         cp 32
-        jr nc,.CeilingClear
+        ret nc
         ld (FallMapRow),a
         ld a,(TokiX)
         srl a
