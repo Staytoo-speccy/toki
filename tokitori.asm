@@ -906,7 +906,6 @@ BlitFrame:
         ld bc,4
         ldir
         ld bc,28
-        add hl,bc
         ex de,hl
         add hl,bc
         ex de,hl
