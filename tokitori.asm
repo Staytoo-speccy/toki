@@ -513,10 +513,10 @@ PrepareFrame:
         jr z,.TopDone
         ld (hl),$47
 .TopDone:
-        ; Lower 8 pixels are submerged: retain the original blue-water attribute.
+        ; Keep the whole Toki sprite in the same black/white attribute.
         ld hl,OutAttr+4
         add hl,de
-        ld a,$09
+        ld a,$47
         ld (hl),a
         inc hl
         ld (hl),a
@@ -524,7 +524,7 @@ PrepareFrame:
         ld a,(TokiPhase)
         or a
         jr z,.AttrDone
-        ld (hl),$09
+        ld (hl),$47
 .AttrDone:
         ; --- apply mask, then pixels
         ld hl,SpriteMaskPointers
@@ -700,7 +700,7 @@ Map:    db '22222222222222222222222222222222'
         db '20000022211111122222222220000002'
         db '20000000011111122222200000000002'
         db '20000000011111100000000000000002'
-        db '20000000011111100000000000004442'
+        db '20000000011111100000000000044442'
         db '20000000011111100000000044422222'
         db '20000044411111144444444422222222'
         db '24004422211111122222222222222222'
