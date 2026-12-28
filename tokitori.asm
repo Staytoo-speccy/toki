@@ -329,26 +329,39 @@ CheckSideTile:
 JumpStanding:
         ld a,(TokiY)
         ld (JumpStartY),a
-        ld b,4
+        ld a,4
+        ld (JumpSteps),a
 .Up:
         call WaitWalkFrame
         ld a,(TokiY)
         dec a
         ld (TokiY),a
         call JumpPose
-        djnz .Up
-        ld b,4
+        ld a,(JumpSteps)
+        dec a
+        ld (JumpSteps),a
+        jr nz,.Up
+        ld a,4
+        ld (JumpSteps),a
 .Down:
         call WaitWalkFrame
         ld a,(TokiY)
         inc a
         ld (TokiY),a
         call JumpPose
-        djnz .Down
+        ld a,(JumpSteps)
+        dec a
+        ld (JumpSteps),a
+        jr nz,.Down
         ld a,(TokiFacing)
+        cp 2
+        jr z,.FrontIdle
         or a
         jr z,.LeftIdle
         ld a,25
+        jp SetSprite
+.FrontIdle:
+        ld a,40
         jp SetSprite
 .LeftIdle:
         ld a,26
@@ -358,16 +371,21 @@ JumpRight:
         ld a,(TokiY)
         ld (JumpStartY),a
         ; Rise four pixels before crossing the platform edge.
-        ld b,4
+        ld a,4
+        ld (JumpSteps),a
 .Up:
         call WaitWalkFrame
         ld a,(TokiY)
         dec a
         ld (TokiY),a
         call JumpPose
-        djnz .Up
+        ld a,(JumpSteps)
+        dec a
+        ld (JumpSteps),a
+        jr nz,.Up
         ; Move eight pixels right, checking the raised leading edge each time.
-        ld b,8
+        ld a,8
+        ld (JumpSteps),a
 .Move:
         ld a,(TokiX)
         add a,16
@@ -380,7 +398,10 @@ JumpRight:
         ld a,25
         ld (TokiSpriteId),a
         call ReplaceToki
-        djnz .Move
+        ld a,(JumpSteps)
+        dec a
+        ld (JumpSteps),a
+        jr nz,.Move
         jp JumpFinish
 
 .Blocked:
@@ -421,14 +442,18 @@ JumpLeft:
 JumpFinish:
         call JumpHasSupport
         jr c,.LandedHigh
-        ld b,4
+        ld a,4
+        ld (JumpSteps),a
 .ReturnDown:
         call WaitWalkFrame
         ld a,(TokiY)
         inc a
         ld (TokiY),a
         call JumpPose
-        djnz .ReturnDown
+        ld a,(JumpSteps)
+        dec a
+        ld (JumpSteps),a
+        jr nz,.ReturnDown
         ret
 .LandedHigh:
         ld a,(TokiFacing)
@@ -472,9 +497,14 @@ JumpHasSupport:
 
 JumpPose:
         ld a,(TokiFacing)
+        cp 2
+        jr z,.Front
         or a
         jr z,.Left
         ld a,25
+        jr .Show
+.Front:
+        ld a,40
         jr .Show
 .Left:
         ld a,26
@@ -1353,6 +1383,8 @@ OldTokiByteX:
 TokiSteps:
         db 0
 JumpStartY:
+        db 0
+JumpSteps:
         db 0
 
         INCLUDE "toki_sprites_generated.asm"
