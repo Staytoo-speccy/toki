@@ -480,9 +480,11 @@ PrepareFrame:
         jr z,.TopDone
         ld (hl),$47
 .TopDone:
+        ; Lower 8 pixels are submerged: match the water tile attribute.
+        ; Water tiles use $09 (blue paper + blue ink), so Toki blends into them.
         ld hl,OutAttr+4
         add hl,de
-        ld a,$47
+        ld a,$09
         ld (hl),a
         inc hl
         ld (hl),a
@@ -490,7 +492,7 @@ PrepareFrame:
         ld a,(TokiPhase)
         or a
         jr z,.AttrDone
-        ld (hl),$47
+        ld (hl),$09
 .AttrDone:
         ; --- apply mask, then pixels
         ld hl,SpriteMaskPointers
