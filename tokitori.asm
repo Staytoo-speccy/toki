@@ -30,6 +30,10 @@ Start:
         call Redraw
 
 MainLoop:
+        ei
+        halt
+        di
+
         ; Q = scroll up (decrease map row)
         ld bc,$FBFE             ; keyboard row QWERT
         in a,(c)
@@ -277,8 +281,7 @@ WalkRight:
 WalkLeft:
         ld a,(TokiX)
         cp 8
-        ret c
-        jr z,.AtLeftEdge
+        ret c                       ; already covers ≤ 7
         xor a
         ld (TokiFacing),a
         ld (TokiWalkFrame),a
@@ -310,8 +313,6 @@ WalkLeft:
         ld (TokiSteps),a
         jr nz,.WalkPixel
         call CheckFall
-        ret
-.AtLeftEdge:
         ret
 
 WalkRightFrames:
@@ -409,7 +410,6 @@ WaitRelease:
         bit 0,a
         jr z,.Wait
         ret
-
 
 DrawMap:
         ; HL = Map + ScrollRow*32; IX = matching LayerMap row
@@ -815,45 +815,36 @@ BlitFrame:
         djnz .Line
         ret
 
-; Return HL = CleanBits + bitmap offset for scanline TokiY+TokiLine,
-; and horizontal byte WinX. Spectrum bitmap interleaving is handled here.
+; HL = CleanBits + bitmap offset for scanline TokiY+TokiLine,
+;      horizontal byte WinX.  Correct Spectrum interleaving.
 GetCleanLine:
         ld a,(TokiY)
         ld b,a
         ld a,(TokiLine)
-        add a,b
-        ld b,a                 ; B = absolute pixel scanline
+        add a,b                 ; A = absolute pixel y (0-191)
+        ld c,a                  ; save y
+
+        ; H = (y & 7) | ((y & $C0) >> 3)
+        and 7
+        ld h,a
+        ld a,c
         and $C0
         rrca
         rrca
-        rrca
-        ld h,a
-        ld a,b
-        and 7
-        rlca
-        rlca
-        rlca
-        rlca
-        rlca
+        rrca                    ; (y & $C0) >> 3
         add a,h
         ld h,a
-        ; The character-row bits contribute to BOTH address bytes.
-        ; Their low part goes into H; their upper part goes into L.
-        ld a,b
+
+        ; L = ((y & $38) << 2) | WinX
+        ld a,c
         and $38
-        rrca
-        rrca
-        rrca
-        add a,h
-        ld h,a
-        ld a,b
-        and $38
-        rlca
-        rlca
+        add a,a                 ; << 1
+        add a,a                 ; << 2
         ld l,a
         ld a,(WinX)
         add a,l
         ld l,a
+
         ld bc,CleanBits
         add hl,bc
         ret
@@ -974,7 +965,7 @@ FallCol1:
 FallCol2:
         db 0
 TokiSpriteId:
-        db 40
+        db 40                  ; front / player-facing pose
 TokiFacing:
         db 2                   ; 0 = left, 1 = right, 2 = front
 TokiWalkFrame:
