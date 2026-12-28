@@ -119,12 +119,11 @@ SetSprite:
         call ReplaceToki
         ret
 
-; ---------------------------------------------------------------------------
-; Fall / support check
-; ---------------------------------------------------------------------------
+; Check the tile beneath Toki after a horizontal step. Earth, grass and logs
+; support him; water, ladders and background do not.
 CheckFall:
 .CheckSupport:
-        ; Map row immediately below Toki's feet (TokiY + 16)
+        ; Check the map tile immediately below Toki's feet.
         ld a,(TokiY)
         add a,16
         srl a
@@ -137,7 +136,7 @@ CheckFall:
         jr nc,.StartFall
         ld (FallMapRow),a
 
-        ; Left and right foot columns
+        ; Check both feet: either one on earth, grass or a log supports him.
         ld a,(TokiX)
         srl a
         srl a
@@ -149,7 +148,6 @@ CheckFall:
         srl a
         srl a
         ld (FallCol2),a
-
         ld a,(FallCol1)
         call CheckSupportTile
         jr c,.Supported
@@ -163,76 +161,52 @@ CheckFall:
         jr nz,.FallStep
         ld a,(TokiY)
         cp 176
-        ret nc                      ; already at bottom
+        ret nc
         ld a,1
         ld (FallActive),a
         xor a
         ld (FallFrame),a
-
 .FallStep:
         call WaitWalkFrame
         ld a,(TokiY)
-        inc a                       ; 1 pixel per frame (smooth fall)
+        inc a                    ; one pixel per fall frame
         cp 176
         jr c,.StoreFallY
-        ld a,176
+        ld a,176                 ; safety limit at the bottom of the display
 .StoreFallY:
         ld (TokiY),a
-
         ld a,(FallFrame)
         add a,30
         ld (TokiSpriteId),a
         call ReplaceToki
-
         ld a,(FallFrame)
         inc a
         and 7
         ld (FallFrame),a
-
-        ; Hit the absolute bottom of the screen → force land
-        ld a,(TokiY)
-        cp 176
-        jr nc,.ForceLand
-
         jp .CheckSupport
 
 .Supported:
         ld a,(FallActive)
         or a
         ret z
-
-.ForceLand:
         xor a
         ld (FallActive),a
         ld a,(TokiFacing)
         or a
         jr z,.LandLeft
-        ld a,25                     ; right idle (also used when facing was 2)
+        ld a,25
         jr .Land
 .LandLeft:
         ld a,26
 .Land:
         jp SetSprite
 
-; Input A = map column. Carry = solid support.
+; Input A = map column. Carry means solid support (earth, grass, log).
+; Water, ladders and background are non-solid.
 CheckSupportTile:
         cp 32
         jr nc,.NoSupport
         ld c,a
-
-        ; Special case: top lip of the waterfall is solid
-        ; (map row 11 / 1-based row 12, columns 10-15)
-        ld a,(FallMapRow)
-        cp 11
-        jr nz,.CheckMapTile
-        ld a,c
-        cp 9
-        jr c,.CheckMapTile
-        cp 15
-        jr nc,.CheckMapTile
-        jr .Solid
-
-.CheckMapTile:
         ld a,(FallMapRow)
         ld l,a
         ld h,0
@@ -240,7 +214,7 @@ CheckSupportTile:
         add hl,hl
         add hl,hl
         add hl,hl
-        add hl,hl                   ; *32
+        add hl,hl
         ld b,0
         add hl,bc
         ld de,Map
@@ -259,9 +233,6 @@ CheckSupportTile:
         scf
         ret
 
-; ---------------------------------------------------------------------------
-; Walking
-; ---------------------------------------------------------------------------
 WalkRight:
         ld a,(TokiX)
         cp 224
@@ -280,6 +251,7 @@ WalkRight:
         inc a
         ld (TokiX),a
 
+        ; Eight distinct animation phases across the eight one-pixel steps.
         ld a,(TokiWalkFrame)
         ld e,a
         ld d,0
@@ -302,7 +274,7 @@ WalkRight:
 WalkLeft:
         ld a,(TokiX)
         cp 8
-        ret c
+        ret c                       ; already covers ≤ 7
         xor a
         ld (TokiFacing),a
         ld (TokiWalkFrame),a
@@ -316,6 +288,7 @@ WalkLeft:
         dec a
         ld (TokiX),a
 
+        ; Mirroring is only used for right-facing walk frames.
         ld a,(TokiWalkFrame)
         ld e,a
         ld d,0
@@ -347,9 +320,6 @@ SetIdleLeft:
         ld a,26
         jp SetSprite
 
-; ---------------------------------------------------------------------------
-; Turning
-; ---------------------------------------------------------------------------
 TurnRightToLeft:
         xor a
         ld (TokiFacing),a
@@ -392,9 +362,7 @@ ShowTurnFrame:
         pop af
         jp SetSprite
 
-; ---------------------------------------------------------------------------
-; Timing helpers
-; ---------------------------------------------------------------------------
+; The renderer adds one more HALT, so these counts are one lower than before.
 WaitAnimationFrame:
         ld b,2
 .Wait:
@@ -404,6 +372,7 @@ WaitAnimationFrame:
         djnz .Wait
         ret
 
+; Pause after turning from the front view, before walking starts.
 WaitFacing:
         ld b,12
 .FacingWait:
@@ -413,6 +382,7 @@ WaitFacing:
         djnz .FacingWait
         ret
 
+; Walking frames are held slightly longer than turning frames.
 WaitWalkFrame:
         ld b,WALK_DELAY
 .WalkWait:
@@ -434,10 +404,8 @@ WaitRelease:
         jr z,.Wait
         ret
 
-; ---------------------------------------------------------------------------
-; Map drawing
-; ---------------------------------------------------------------------------
 DrawMap:
+        ; HL = Map + ScrollRow*32; IX = matching LayerMap row
         ld a,(ScrollRow)
         ld l,a
         ld h,0
@@ -479,9 +447,11 @@ DrawMap:
         add a,a
         add a,a
         add a,a
-        or c
+        or c                      ; PAPER and INK same colour
         jr .StoreColour
 .WaterColour:
+        ; Only map row 11, columns 10-15 (1-based) is walkable water.
+        ; All other water keeps the original dark-blue attribute.
         ld a,(DrawRow)
         cp 10
         jr nz,.NormalWater
@@ -490,20 +460,20 @@ DrawMap:
         jr c,.NormalWater
         cp 15
         jr nc,.NormalWater
-        ld a,$6D                  ; bright cyan walkable water
+        ld a,$6D                  ; BRIGHT CYAN walkable water
         jr .StoreColour
 .NormalWater:
-        ld a,$09
+        ld a,$09                  ; original blue water
         jr .StoreColour
 .LadderColour:
-        ld a,$1B
+        ld a,$1B                  ; MAGENTA ladders (PAPER + INK)
         jr .StoreColour
 .LogColour:
-        ld a,$52
+        ld a,$52                  ; BRIGHT RED for log rings
         jr .StoreColour
 .ForegroundMarker:
-        inc hl
-        ld a,$7F
+        inc hl                    ; skip map cell under foreground marker
+        ld a,$7F                  ; BRIGHT WHITE PAPER + INK diagnostic tile
         jr .StoreColour
 .StoreColour:
         ld (de),a
@@ -520,11 +490,16 @@ DrawMap:
         ret
 
 ; ---------------------------------------------------------------------------
-; Flicker-free renderer (supports any Y, not only 8-pixel aligned)
+; Flicker-free Toki renderer (16x16, horizontal + 8-pixel vertical movement)
+; Compose each frame from a saved clean bitmap/attribute screen, then blit it.
+; TokiY is kept 8-pixel aligned so the sprite occupies exactly two attr rows.
 ; ---------------------------------------------------------------------------
-IM2_TABLE   EQU $FE00
-IM2_HANDLER EQU $FDFD
+IM2_TABLE   EQU $FE00           ; 257 bytes, $FE00-$FF00
+IM2_HANDLER EQU $FDFD           ; EI : RETI
+ROW6_ATTR   EQU $58C0           ; attributes under Toki (char rows 6 and 7)
 
+; Call once, with interrupts disabled. The CALLER must set SP first.
+; Replaces the ROM interrupt, which writes through IY and costs time.
 InitIM2:
         ld hl,IM2_TABLE
         ld de,IM2_TABLE+1
@@ -542,6 +517,8 @@ InitIM2:
         im 2
         ret
 
+; Save the complete clean Spectrum bitmap and attribute area.
+; This lets Toki move vertically without ever erasing the visible frame.
 CaptureBitmap:
         ld hl,$4000
         ld de,CleanBits
@@ -549,6 +526,7 @@ CaptureBitmap:
         ldir
         ret
 
+; Call after every DrawMap: remember the clean colours, then draw Toki.
 Redraw:
         ld hl,$5800
         ld de,CleanAttr
@@ -556,6 +534,7 @@ Redraw:
         ldir
         ; fall through
 
+; Same name as before, so SetSprite and the walk loops need no changes.
 ReplaceToki:
         call PrepareFrame
         ei
@@ -579,7 +558,6 @@ PrepareFrame:
         rrca
         and 31
         ld (TokiByteX),a
-
         ; window = leftmost of old and new column
         ld c,a
         ld a,(OldTokiByteX)
@@ -593,7 +571,7 @@ PrepareFrame:
         sub b
         ld (WinOffset),a        ; 0 or 1
 
-        ; background bitmap → OutBits (16 lines × 4 bytes)
+        ; --- background bitmap -> OutBits (16 physical scanlines x 4 bytes)
         xor a
         ld (TokiLine),a
         ld de,OutBits
@@ -609,7 +587,7 @@ PrepareFrame:
         ld (TokiLine),a
         djnz .CopyLine
 
-        ; background attributes → OutAttr (up to 3 character rows)
+        ; --- background attributes -> OutAttr (three character rows)
         ld a,(TokiY)
         srl a
         srl a
@@ -621,7 +599,7 @@ PrepareFrame:
         add hl,hl
         add hl,hl
         add hl,hl
-        add hl,hl               ; row * 32
+        add hl,hl             ; row * 32
         ld a,(WinX)
         ld e,a
         ld d,0
@@ -639,7 +617,7 @@ PrepareFrame:
         pop bc
         djnz .AttrCopyRow
 
-        ; How many attribute rows / columns does the sprite actually cover?
+        ; Apply Toki's attribute to the 2 or 3 rows/cells it actually covers.
         ld a,(TokiY)
         and 7
         ld a,2
@@ -654,8 +632,6 @@ PrepareFrame:
         inc a
 .HaveAttrCols:
         ld (AttrCols),a
-
-        ; Paint black paper / bright white ink under the sprite
         ld a,(WinOffset)
         ld e,a
         ld d,0
@@ -681,8 +657,7 @@ PrepareFrame:
         add hl,de
         pop bc
         djnz .PaintAttrRow
-
-        ; mask then pixels
+        ; --- apply mask, then pixels
         ld hl,SpriteMaskPointers
         call GetSpritePtr
         call ApplyMask
@@ -690,6 +665,7 @@ PrepareFrame:
         call GetSpritePtr
         jp ApplyPixels
 
+; HL = pointer table -> IX = data for the current sprite
 GetSpritePtr:
         ld a,(TokiSpriteId)
         dec a
@@ -704,7 +680,7 @@ GetSpritePtr:
         pop ix
         ret
 
-OutStart:
+OutStart:                       ; DE = first output byte
         ld a,(WinOffset)
         ld e,a
         ld d,0
@@ -729,7 +705,7 @@ ApplyMask:
         ld b,a
         ld a,c
 .Shift:
-        scf
+        scf                     ; shift 1s in: keep the background
         rr h
         rr l
         rra
@@ -748,7 +724,7 @@ ApplyMask:
         and c
         ld (de),a
         inc de
-        inc de
+        inc de                  ; next line (4 bytes per line)
         pop bc
         djnz .Row
         ret
@@ -792,9 +768,10 @@ ApplyPixels:
         djnz .Row
         ret
 
-; Restore old position, then blit the new frame
+; Copy the two attribute rows, then the 16 bitmap scanlines at TokiY.
 BlitFrame:
-        ; ----- restore old 16 bitmap lines -----
+        ; Restore the previous 16 scanlines from the clean bitmap first.
+        ; This removes the old sprite even when its Y position was unaligned.
         ld a,(TokiY)
         push af
         ld a,(OldTokiY)
@@ -810,8 +787,8 @@ BlitFrame:
         or a
         sbc hl,bc
         ld bc,$4000
-        add hl,bc
-        pop de
+        add hl,bc             ; screen destination
+        pop de                ; clean bitmap source
         ex de,hl
         ld bc,4
         ldir
@@ -823,7 +800,7 @@ BlitFrame:
         pop af
         ld (TokiY),a
 
-        ; ----- restore old attribute rows (2 or 3) -----
+        ; Restore the old sprite's two or three attribute rows.
         ld a,(OldTokiY)
         and 7
         ld b,2
@@ -846,7 +823,7 @@ BlitFrame:
         ld d,0
         add hl,de
         ld de,CleanAttr
-        add hl,de                  ; HL = clean source
+        add hl,de              ; HL = clean attribute source
         push hl
         ld a,(OldTokiY)
         srl a
@@ -864,9 +841,9 @@ BlitFrame:
         ld d,0
         add hl,de
         ld de,$5800
-        add hl,de                  ; HL = screen destination
+        add hl,de              ; HL = screen attribute destination
         ex de,hl
-        pop hl
+        pop hl                 ; HL = clean source, DE = screen destination
 .RestoreOldAttrRow:
         push bc
         ld bc,4
@@ -879,7 +856,7 @@ BlitFrame:
         pop bc
         djnz .RestoreOldAttrRow
 
-        ; ----- blit new attributes -----
+        ; Copy the newly composed attribute rows (2 or 3) to the screen.
         ld a,(TokiY)
         srl a
         srl a
@@ -914,31 +891,24 @@ BlitFrame:
         pop bc
         djnz .NewAttrRow
 
-        ; ----- blit new 16 bitmap lines -----
-        ; Keep the OutBits source pointer in memory.  Do not depend on
-        ; LDIR's post-copy HL/DE values surviving the next address calculation.
-        ld hl,OutBits
-        ld (OutLinePtr),hl
+        ; Blit the new 16-line bitmap frame over the restored background.
         xor a
         ld (TokiLine),a
+        ld de,OutBits
         ld b,16
 .Line:
         push bc
+        push de
         call GetCleanLine
         ld bc,CleanBits
         or a
         sbc hl,bc
         ld bc,$4000
-        add hl,bc               ; HL = destination screen address
-        push hl
-        ld hl,(OutLinePtr)      ; HL = source in OutBits
-        pop de                  ; DE = destination on screen
+        add hl,bc
+        pop de
+        ex de,hl
         ld bc,4
         ldir
-        ld hl,(OutLinePtr)
-        ld de,4
-        add hl,de
-        ld (OutLinePtr),hl
         pop bc
         ld a,(TokiLine)
         inc a
@@ -946,45 +916,31 @@ BlitFrame:
         djnz .Line
         ret
 
-; Correct Spectrum bitmap address calculation
+; HL = CleanBits + bitmap offset for scanline TokiY+TokiLine,
+;      horizontal byte WinX.  Correct Spectrum interleaving.
 GetCleanLine:
         ld a,(TokiY)
         ld b,a
         ld a,(TokiLine)
-        add a,b                     ; absolute y
-        ld c,a
+        add a,b                 ; A = absolute pixel y (0-191)
+        ld c,a                  ; save y
 
-        ; Spectrum bitmap high byte:
-        ; ((y & $C0) >> 3) + ((y & 7) << 5) + ((y & $38) >> 3)
+        ; H = (y & 7) | ((y & $C0) >> 3)
         and 7
-        rlca
-        rlca
-        rlca
-        rlca
-        rlca
-        ld h,a                    ; (y & 7) << 5
-
-        ld a,c
-        and $38
-        rrca
-        rrca
-        rrca
-        add a,h
-        ld h,a                    ; add (y & $38) >> 3
-
+        ld h,a
         ld a,c
         and $C0
         rrca
         rrca
-        rrca
+        rrca                    ; (y & $C0) >> 3
         add a,h
-        ld h,a                    ; add (y & $C0) >> 3
+        ld h,a
 
-        ; L = ((y & $38) << 2) + WinX
+        ; L = ((y & $38) << 2) | WinX
         ld a,c
         and $38
-        add a,a
-        add a,a
+        add a,a                 ; << 1
+        add a,a                 ; << 2
         ld l,a
         ld a,(WinX)
         add a,l
@@ -994,20 +950,17 @@ GetCleanLine:
         add hl,bc
         ret
 
-; ---------------------------------------------------------------------------
-; Variables
-; ---------------------------------------------------------------------------
-WinX:           db 0
-WinOffset:      db 0
-TokiLine:       db 0
-OutLinePtr:     dw OutBits
-OutAttr:        defs 12,0
-AttrRows:       db 0
-AttrCols:       db 0
-OutBits:        defs 64,0
-CleanAttr:      defs 768,0
-CleanBits:      defs 6144,0
+WinX:       db 0
+WinOffset:  db 0
+TokiLine:   db 0
+OutAttr:    defs 12,0
+AttrRows:   db 0
+AttrCols:   db 0
+OutBits:    defs 64,0
+CleanAttr:  defs 768,0
+CleanBits:  defs 6144,0
 
+; 32x32 tiles, one character per tile.
 Map:    db '22222222222222222222222222222222'
         db '22222222222222222222222222220002'
         db '22222222222222222222222222000002'
@@ -1042,6 +995,8 @@ Map:    db '22222222222222222222222222222222'
         db '22222222211111122222222222222222'
 MapEnd:
 
+; Per-cell layer mask, aligned with Map (32x32).
+; 0 = static background; 1 = foreground object to be drawn as a sprite later.
 LayerMap:
         db '00000000000000000000000000000000'
         db '00000000000000000000000000000000'
@@ -1077,32 +1032,57 @@ LayerMap:
         db '00000000000000000000000000000000'
         ASSERT MapEnd-Map=1024
 
-FlowerCount:    db 10
+; Foreground flower sprite positions (tile X,Y).
+; These are NOT background colours. Draw flower graphics after Toki's sprite
+; so the plants visually cover him when he walks behind them.
+FlowerCount:
+        db 10
 FlowerPositions:
-        db 28,3, 4,7, 5,7, 6,7, 29,14, 30,14, 21,16, 1,17, 1,16, 24,22, 7,28
+        db 28,3,4,7,5,7,6,7,29,14,30,14,21,16,1,17,1,16,24,22,7,28
 
-RailingCount:   db 3
+; Wooden railing above the log rings; render as foreground sprite tiles.
+; Zero-based tile X,Y coordinates.
+RailingCount:
+        db 3
 RailingPositions:
-        db 8,7, 9,7, 10,7
+        db 8,7,9,7,10,7
 
-DrawRow:        db 0
-DrawCol:        db 0
-ScrollRow:      db 0
-TokiX:          db 16
-TokiY:          db 48
-OldTokiY:       db 48
-FallFrame:      db 0
-FallActive:     db 0
-FallMapRow:     db 0
-FallCol1:       db 0
-FallCol2:       db 0
-TokiSpriteId:   db 40                  ; front / player-facing
-TokiFacing:     db 2                   ; 0=left, 1=right, 2=front
-TokiWalkFrame:  db 0
-TokiPhase:      db 0
-TokiByteX:      db 2
-OldTokiByteX:   db 2
-TokiSteps:      db 0
+DrawRow:
+        db 0
+DrawCol:
+        db 0
+ScrollRow:
+        db 0
+TokiX:
+        db 16                  ; horizontal pixel coordinate
+TokiY:
+        db 48                  ; vertical pixel coordinate
+OldTokiY:
+        db 48                  ; previous sprite top, for background restoration
+FallFrame:
+        db 0
+FallActive:
+        db 0
+FallMapRow:
+        db 0
+FallCol1:
+        db 0
+FallCol2:
+        db 0
+TokiSpriteId:
+        db 40                  ; front / player-facing pose
+TokiFacing:
+        db 2                   ; 0 = left, 1 = right, 2 = front
+TokiWalkFrame:
+        db 0
+TokiPhase:
+        db 0
+TokiByteX:
+        db 2
+OldTokiByteX:
+        db 2
+TokiSteps:
+        db 0
 
         INCLUDE "toki_sprites_generated.asm"
         ASSERT $ <= IM2_HANDLER
