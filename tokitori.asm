@@ -65,6 +65,32 @@ CheckA:
         call Redraw
         jr MainLoop
 
+CheckJump:
+        ; M = jump. P/O must be held with M for a directional jump.
+        ld bc,$7FFE
+        in a,(c)
+        bit 3,a
+        jp nz,CheckP
+
+        ld bc,$DFFE
+        in a,(c)
+        bit 0,a
+        jr z,.JumpRight
+        bit 1,a
+        jr z,.JumpLeft
+        call JumpStanding
+        jp MainLoop
+.JumpRight:
+        ld a,1
+        ld (TokiFacing),a
+        call JumpRight
+        jp MainLoop
+.JumpLeft:
+        xor a
+        ld (TokiFacing),a
+        call JumpLeft
+        jp MainLoop
+
 CheckP:
         ; P/O repeat for as long as the key is held
         ld bc,$DFFE
@@ -295,6 +321,166 @@ CheckSideTile:
 .SideBlocked:
         scf
         ret
+
+; ---------------------------------------------------------------------------
+; Jumping. The four-pixel hop is deliberately separate from walking/falling.
+; M alone: vertical hop. M+P / M+O: hop while moving in that direction.
+; ---------------------------------------------------------------------------
+JumpStanding:
+        ld a,(TokiY)
+        ld (JumpStartY),a
+        ld b,4
+.Up:
+        call WaitWalkFrame
+        ld a,(TokiY)
+        dec a
+        ld (TokiY),a
+        call JumpPose
+        djnz .Up
+        ld b,4
+.Down:
+        call WaitWalkFrame
+        ld a,(TokiY)
+        inc a
+        ld (TokiY),a
+        call JumpPose
+        djnz .Down
+        ld a,(TokiFacing)
+        or a
+        jr z,.LeftIdle
+        ld a,25
+        jp SetSprite
+.LeftIdle:
+        ld a,26
+        jp SetSprite
+
+JumpRight:
+        ld a,(TokiY)
+        ld (JumpStartY),a
+        ; Rise four pixels before crossing the platform edge.
+        ld b,4
+.Up:
+        call WaitWalkFrame
+        ld a,(TokiY)
+        dec a
+        ld (TokiY),a
+        call JumpPose
+        djnz .Up
+        ; Move eight pixels right, checking the raised leading edge each time.
+        ld b,8
+.Move:
+        ld a,(TokiX)
+        add a,16
+        call CheckSideTile
+        jr c,.Blocked
+        call WaitWalkFrame
+        ld a,(TokiX)
+        inc a
+        ld (TokiX),a
+        ld a,25
+        ld (TokiSpriteId),a
+        call ReplaceToki
+        djnz .Move
+        jp JumpFinish
+
+.Blocked:
+        jp JumpFinish
+
+JumpLeft:
+        ld a,(TokiY)
+        ld (JumpStartY),a
+        ld b,4
+.Up:
+        call WaitWalkFrame
+        ld a,(TokiY)
+        dec a
+        ld (TokiY),a
+        call JumpPose
+        djnz .Up
+        ld b,8
+.Move:
+        ld a,(TokiX)
+        dec a
+        call CheckSideTile
+        jr c,.Blocked
+        call WaitWalkFrame
+        ld a,(TokiX)
+        dec a
+        ld (TokiX),a
+        ld a,26
+        ld (TokiSpriteId),a
+        call ReplaceToki
+        djnz .Move
+        jp JumpFinish
+
+.Blocked:
+        jp JumpFinish
+
+; At the raised destination, keep the raised position if solid ground is
+; directly beneath Toki. Otherwise return to the original platform level.
+JumpFinish:
+        call JumpHasSupport
+        jr c,.LandedHigh
+        ld b,4
+.ReturnDown:
+        call WaitWalkFrame
+        ld a,(TokiY)
+        inc a
+        ld (TokiY),a
+        call JumpPose
+        djnz .ReturnDown
+        ret
+.LandedHigh:
+        ld a,(TokiFacing)
+        or a
+        jr z,.LandLeft
+        ld a,25
+        jp SetSprite
+.LandLeft:
+        ld a,26
+        jp SetSprite
+
+; Carry if either foot is supported at the current (raised) Y coordinate.
+JumpHasSupport:
+        ld a,(TokiY)
+        add a,16
+        srl a
+        srl a
+        srl a
+        ld b,a
+        ld a,(ScrollRow)
+        add a,b
+        cp 32
+        jr nc,.No
+        ld (FallMapRow),a
+        ld a,(TokiX)
+        srl a
+        srl a
+        srl a
+        call CheckSupportTile
+        ret c
+        ld a,(TokiX)
+        add a,15
+        srl a
+        srl a
+        srl a
+        call CheckSupportTile
+        ret
+.No:
+        or a
+        ret
+
+JumpPose:
+        ld a,(TokiFacing)
+        or a
+        jr z,.Left
+        ld a,25
+        jr .Show
+.Left:
+        ld a,26
+.Show:
+        ld (TokiSpriteId),a
+        jp ReplaceToki
 
 WalkRight:
         ld a,(TokiX)
@@ -1165,6 +1351,8 @@ TokiByteX:
 OldTokiByteX:
         db 2
 TokiSteps:
+        db 0
+JumpStartY:
         db 0
 
         INCLUDE "toki_sprites_generated.asm"
