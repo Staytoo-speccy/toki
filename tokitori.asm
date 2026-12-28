@@ -12,6 +12,8 @@
 
 Start:
         di
+        ld sp,IM2_HANDLER
+        call InitIM2
         xor a
         ld (ScrollRow),a
         ld hl,$4000
@@ -20,7 +22,8 @@ Start:
         ld (hl),a
         ldir                    ; clear pixel bitmap
         call DrawMap
-        call DrawToki
+        call CaptureBitmap      ; clean background, before Toki is drawn
+        call Redraw
 
 MainLoop:
         ; Q = scroll up (decrease map row)
@@ -32,11 +35,10 @@ MainLoop:
         ld a,(ScrollRow)
         or a
         jr z,MainLoop
-        call ClearToki
         dec a
         ld (ScrollRow),a
         call DrawMap
-        call DrawToki
+        call Redraw
         jr MainLoop
 
 CheckA:
@@ -49,11 +51,10 @@ CheckA:
         ld a,(ScrollRow)
         cp 8
         jr nc,MainLoop
-        call ClearToki
         inc a
         ld (ScrollRow),a
         call DrawMap
-        call DrawToki
+        call Redraw
         jr MainLoop
 
 CheckP:
@@ -253,8 +254,9 @@ ShowTurnFrame:
         pop af
         jp SetSprite
 
+; The renderer adds one more HALT, so these counts are one lower than before.
 WaitAnimationFrame:
-        ld b,3
+        ld b,2
 .Wait:
         ei
         halt
@@ -264,7 +266,7 @@ WaitAnimationFrame:
 
 ; Walking frames are held slightly longer than turning frames.
 WaitWalkFrame:
-        ld b,5
+        ld b,4
 .WalkWait:
         ei
         halt
@@ -336,380 +338,350 @@ DrawMap:
         pop bc
         djnz .Row
         ret
-; ---------------------------------------------------------------------------
-; Toki - exact 16x16 monochrome start sprite supplied and confirmed by the user.
-; Bright source pixels are white; dark-brown source pixels are black details.
-; ZX Spectrum uses PAPER for those black pixels, so the four 8x8 attribute
-; cells occupied by Toki use black PAPER + BRIGHT WHITE INK. DrawMap restores
-; the terrain attributes after Toki moves away.
-; ---------------------------------------------------------------------------
-DrawToki:
-        call PrepareTokiSprite
-        ld hl,ShiftMaskBuffer
-        ld de,ShiftPixelBuffer
 
-        ld iy,SpriteUndoBuffer
-        ld a,(TokiByteX)
-        ld c,a
-        ld b,48
-        ld a,16
-.Line:
-        push af
-        push bc
-        push hl
-        call GetScreenAddress
-        pop hl
-        ; Save the exact original screen bytes. ClearToki restores them
-        ; directly, avoiding XOR-delta drift during repeated pixel movement.
-        ; B is temporary; the row's BC is restored below.
-        ld a,(ix+0)
-        ld (iy+0),a
-        ld c,a
-        and (hl)
-        ld b,a
-        ld a,(de)
-        or b
-        ld (ix+0),a
-        inc iy
+; ---------------------------------------------------------------------------
+; Flicker-free Toki renderer (16x16, horizontal pixel movement, fixed row Y=48)
+;   1. compose the whole result off-screen (slow part, screen untouched)
+;   2. HALT
+;   3. copy it while the beam is still in the top border
+; A 4-column window covers both old and new position, so there is no
+; separate erase step. Each screen byte is written only once.
+; Uses: TokiX, TokiSpriteId, TokiByteX, OldTokiByteX, TokiPhase,
+;       Sprite*Pointers (from your existing file)
+; ---------------------------------------------------------------------------
+IM2_TABLE   EQU $FE00           ; 257 bytes, $FE00-$FF00
+IM2_HANDLER EQU $FDFD           ; EI : RETI
+ROW6_ATTR   EQU $58C0           ; attributes under Toki (char rows 6 and 7)
+
+; Call once, with interrupts disabled. The CALLER must set SP first.
+; Replaces the ROM interrupt, which writes through IY and costs time.
+InitIM2:
+        ld hl,IM2_TABLE
+        ld de,IM2_TABLE+1
+        ld bc,256
+        ld (hl),high IM2_HANDLER
+        ldir
+        ld hl,IM2_HANDLER
+        ld (hl),$FB             ; EI
         inc hl
-        inc de
-        ld a,(ix+1)
-        ld (iy+0),a
-        ld c,a
-        and (hl)
-        ld b,a
-        ld a,(de)
-        or b
-        ld (ix+1),a
-        inc iy
+        ld (hl),$ED             ; RETI
         inc hl
-        inc de
-        ld a,(ix+2)
-        ld (iy+0),a
-        ld c,a
-        and (hl)
-        ld b,a
-        ld a,(de)
-        or b
-        ld (ix+2),a
-        inc iy
-        inc hl
-        inc de
-        pop bc
-        pop af
-        inc b
-        dec a
-        jr nz,.Line
-        call SetTokiAttributes
+        ld (hl),$4D
+        ld a,high IM2_TABLE
+        ld i,a
+        im 2
         ret
 
-; Prepare the selected sprite and its pixel-shifted mask.
-PrepareTokiSprite:
+; Save the clean background bitmap (pixel rows 48-63).
+; Call while Toki is NOT on screen.
+CaptureBitmap:
+        ld de,CleanBits
+        ld hl,$40C0             ; char row 6
+        call .CharRow
+        ld hl,$40E0             ; char row 7
+.CharRow:
+        ld a,8
+.Line:
+        push hl
+        ld bc,32
+        ldir
+        pop hl
+        inc h
+        dec a
+        jr nz,.Line
+        ret
+
+; Call after every DrawMap: remember the clean colours, then draw Toki.
+Redraw:
+        ld hl,ROW6_ATTR
+        ld de,CleanAttr
+        ld bc,64
+        ldir
+        ; fall through
+
+; Same name as before, so SetSprite and the walk loops need no changes.
+ReplaceToki:
+        call PrepareFrame
+        ei
+        halt
+        di
+        call BlitFrame
+        ld a,(TokiByteX)
+        ld (OldTokiByteX),a
+        ret
+
+PrepareFrame:
         ld a,(TokiX)
         ld c,a
         and 7
         ld (TokiPhase),a
         ld a,c
-        srl a
-        srl a
-        srl a
+        rrca
+        rrca
+        rrca
+        and 31
         ld (TokiByteX),a
-
-        ld a,(TokiSpriteId)
-        dec a
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,SpriteMaskPointers
-        add hl,de
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
-        ld (TokiMaskPtr),de
-
-        ld a,(TokiSpriteId)
-        dec a
-        add a,a
-        ld e,a
-        ld d,0
-        ld hl,SpritePixelPointers
-        add hl,de
-        ld e,(hl)
-        inc hl
-        ld d,(hl)
-        ld (TokiPixelPtr),de
-        call BuildShiftedSprite
-        ret
-
-; Flicker-free replacement: erase and redraw each scanline in one pass.
-; There is never a full 16-row gap with Toki missing from the screen.
-ReplaceToki:
-        ; Restore only the old sprite's saved background and attributes.
-        ; DrawMap is deliberately NOT called here: it rewrites the entire
-        ; attribute area on every pixel step and causes visible flicker.
-        call ClearToki
-        call DrawToki
-        ret
-
-; Convert one 16x16 1bpp sprite into 3-byte-wide shifted mask/pixel buffers.
-; The compact source is 2 bytes per row; shift is applied at runtime so all
-; 42 source sprites fit comfortably in the 48K snapshot.
-BuildShiftedSprite:
-        ld hl,(TokiMaskPtr)
-        ld de,(TokiPixelPtr)
-        ld ix,ShiftMaskBuffer
-        ld iy,ShiftPixelBuffer
-        ld b,16
-.Row:
-        ld a,(hl)
-        ld (ix+0),a
-        inc hl
-        ld a,(hl)
-        ld (ix+1),a
-        inc hl
-        ld a,$FF
-        ld (ix+2),a
-
-        ld a,(de)
-        ld (iy+0),a
-        inc de
-        ld a,(de)
-        ld (iy+1),a
-        inc de
-        xor a
-        ld (iy+2),a
-
-        ld a,(TokiPhase)
+        ; window = leftmost of old and new column
         ld c,a
-        or a
-        jr z,.MaskReady
-.MaskShift:
-        ld a,(ix+0)
-        srl a
-        ld (ix+0),a
-        ld a,(ix+1)
-        rr a
-        ld (ix+1),a
-        ld a,(ix+2)
-        rr a
-        ld (ix+2),a
-        dec c
-        jr nz,.MaskShift
-.MaskReady:
-        ld a,(TokiPhase)
-        ld c,a
-        or a
-        jr z,.PixelReady
-.PixelShift:
-        ld a,(iy+0)
-        srl a
-        ld (iy+0),a
-        ld a,(iy+1)
-        rr a
-        ld (iy+1),a
-        ld a,(iy+2)
-        rr a
-        ld (iy+2),a
-        dec c
-        jr nz,.PixelShift
-.PixelReady:
-        inc ix
-        inc ix
-        inc ix
-        inc iy
-        inc iy
-        inc iy
-        djnz .Row
-        ret
-
-SetTokiAttributes:
-        ; Save map attributes underneath the sprite, separately for both rows.
-        ld a,2
-        ld (TokiAttrWidth),a
-        ld a,(TokiPhase)
-        or a
-        jr z,.WidthReady
-        ld a,3
-        ld (TokiAttrWidth),a
-.WidthReady:
-        ld hl,$58C0
-        ld a,(TokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld de,TokiAttrBuffer
-        ld a,(TokiAttrWidth)
-        ld b,a
-.SaveTop:
-        ld a,(hl)
-        ld (de),a
-        inc hl
-        inc de
-        djnz .SaveTop
-        ld hl,$58C0
-        ld a,(TokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld de,32
-        add hl,de
-        ld de,TokiAttrBuffer+3
-        ld a,(TokiAttrWidth)
-        ld b,a
-.SaveBottom:
-        ld a,(hl)
-        ld (de),a
-        inc hl
-        inc de
-        djnz .SaveBottom
-
-        ld hl,$58C0
-        ld a,(TokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld a,(TokiAttrWidth)
-        ld b,a
-        ld a,$47
-.SetTop:
-        ld (hl),a
-        inc hl
-        djnz .SetTop
-        ld hl,$58C0
-        ld a,(TokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld de,32
-        add hl,de
-        ld a,(TokiAttrWidth)
-        ld b,a
-        ld a,$47
-.SetBottom:
-        ld (hl),a
-        inc hl
-        djnz .SetBottom
-        ret
-
-RestoreTokiAttributes:
-        ld hl,$58C0
         ld a,(OldTokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld de,TokiAttrBuffer
-        ld a,(TokiAttrWidth)
+        cp c
+        jr c,.HaveWin
+        ld a,c
+.HaveWin:
+        ld (WinX),a
         ld b,a
-.RestoreOldTop:
-        ld a,(de)
-        ld (hl),a
-        inc de
-        inc hl
-        djnz .RestoreOldTop
-        ld hl,$58C0
-        ld a,(OldTokiByteX)
-        ld e,a
-        ld d,0
-        add hl,de
-        ld de,32
-        add hl,de
-        ld de,TokiAttrBuffer+3
-        ld a,(TokiAttrWidth)
-        ld b,a
-.RestoreOldBottom:
-        ld a,(de)
-        ld (hl),a
-        inc de
-        inc hl
-        djnz .RestoreOldBottom
-        ret
+        ld a,c
+        sub b
+        ld (WinOffset),a        ; 0 or 1
 
-ClearToki:
-        ld a,(TokiByteX)
-        ld c,a
-        ld b,48
-        ld iy,SpriteUndoBuffer
+        ; --- background bitmap -> OutBits (16 lines x 4 bytes)
+        ld a,(WinX)
+        ld e,a
+        ld d,0
+        ld hl,CleanBits
+        add hl,de
+        ld de,OutBits
         ld a,16
-.ClearLine:
-        push af
-        push bc
-        call GetScreenAddress
-        pop bc
-        ; Restore the exact bytes that were under the old sprite.
-        ld a,(iy+0)
-        ld (ix+0),a
-        inc iy
-        ld a,(iy+0)
-        ld (ix+1),a
-        inc iy
-        ld a,(iy+0)
-        ld (ix+2),a
-        inc iy
-        pop af
-        inc b
+.CopyLine:
+        ld bc,4
+        ldir
+        ld bc,28
+        add hl,bc
         dec a
-        jr nz,.ClearLine
+        jr nz,.CopyLine
 
-        ; Restore attributes at the saved old X position before redrawing.
-        call RestoreTokiAttributes
-        ret
+        ; --- background attributes -> OutAttr (2 rows x 4 bytes)
+        ld a,(WinX)
+        ld e,a
+        ld d,0
+        ld hl,CleanAttr
+        add hl,de
+        ld de,OutAttr
+        ld bc,4
+        ldir
+        ld bc,28
+        add hl,bc
+        ld bc,4
+        ldir
+        ; black paper / bright white ink under the sprite
+        ld a,(WinOffset)
+        ld e,a
+        ld d,0
+        ld hl,OutAttr
+        add hl,de
+        ld a,$47
+        ld (hl),a
+        inc hl
+        ld (hl),a
+        inc hl
+        ld a,(TokiPhase)
+        or a
+        jr z,.TopDone
+        ld (hl),$47
+.TopDone:
+        ld hl,OutAttr+4
+        add hl,de
+        ld a,$47
+        ld (hl),a
+        inc hl
+        ld (hl),a
+        inc hl
+        ld a,(TokiPhase)
+        or a
+        jr z,.AttrDone
+        ld (hl),$47
+.AttrDone:
+        ; --- apply mask, then pixels
+        ld hl,SpriteMaskPointers
+        call GetSpritePtr
+        call ApplyMask
+        ld hl,SpritePixelPointers
+        call GetSpritePtr
+        jp ApplyPixels
 
-; B=pixel Y, C=byte X. Returns the Spectrum bitmap address in IX.
-GetScreenAddress:
-        ld a,b
-        and $C0
-        rrca
-        rrca
-        rrca
-        or $40
-        ld h,a
-        ld a,b
-        and 7
-        or h
-        ld h,a
-        ld a,b
-        and $38
+; HL = pointer table -> IX = data for the current sprite
+GetSpritePtr:
+        ld a,(TokiSpriteId)
+        dec a
         add a,a
-        add a,a
-        or c
-        ld l,a
-        push hl
+        ld e,a
+        ld d,0
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)
+        push de
         pop ix
         ret
 
-; One row per pixel row; two bytes per row (left and right halves).
-Map:        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
-        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','2'
-        db '2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','0','0','2'
-        db '2','2','2','2','2','2','2','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','2'
-        db '2','2','2','2','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','4','4','4','2'
-        db '2','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','2','2','2','2'
-        db '2','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','5','5','4','4','4','4','0','0','0','0','0','0','0','2','2'
-        db '2','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','5','5','2','2','2','2','4','4','0','0','0','0','0','0','2'
-        db '2','4','4','4','4','4','4','4','4','6','6','0','0','0','0','0','0','5','5','2','2','2','2','2','2','4','4','0','0','0','0','2'
-        db '2','2','2','2','2','2','2','2','2','0','0','0','0','0','0','0','0','5','5','2','2','2','2','2','2','2','2','0','0','0','0','2'
-        db '2','2','2','2','2','2','2','2','2','1','1','1','1','1','1','4','4','4','4','2','2','2','2','2','2','2','2','0','0','0','0','2'
-        db '2','0','0','2','2','2','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','2','0','0','0','0','2'
-        db '2','0','0','0','0','0','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','0','0','0','0','0','0','0','2'
-        db '2','0','0','0','0','0','0','0','0','1','1','1','1','1','1','2','2','2','2','2','2','0','0','0','0','0','0','0','0','0','0','2'
-        db '2','0','0','0','0','0','0','0','0','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','2'
-        db '2','0','0','0','0','0','0','0','0','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','0','0','0','4','4','4','4','2'
-        db '2','0','0','0','0','0','0','0','0','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','4','4','4','2','2','2','2','2'
-        db '2','0','0','0','0','0','4','4','4','1','1','1','1','1','1','4','4','4','4','4','4','4','4','4','2','2','2','2','2','2','2','2'
-        db '2','4','0','0','4','4','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
-        db '2','2','0','0','2','2','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
-        db '2','2','0','0','0','0','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','0','0','0','0','0','2'
-        db '2','2','0','0','0','0','0','2','2','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','2'
-        db '2','2','0','0','0','0','0','2','2','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','2'
-        db '2','2','0','0','0','0','0','0','0','1','1','1','1','1','1','4','4','4','6','6','6','6','6','4','4','4','4','5','5','4','4','2'
-        db '2','2','4','4','0','0','0','0','0','1','1','1','1','1','1','2','2','2','0','0','0','0','0','2','2','2','2','5','5','2','2','2'
-        db '2','2','2','2','0','0','0','0','0','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','0','0','0','5','5','0','0','2'
-        db '2','2','2','2','0','0','0','0','0','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','0','0','0','5','5','0','0','2'
-        db '2','2','2','2','4','4','0','0','0','1','1','1','1','1','1','0','0','0','0','0','0','0','0','0','0','0','0','5','5','0','6','2'
-        db '2','2','2','2','2','2','0','0','0','1','1','1','1','1','1','0','0','4','4','4','4','4','4','4','0','0','0','5','5','6','6','2'
-        db '2','2','2','2','2','2','4','4','4','1','1','1','1','1','1','4','4','2','2','2','2','2','2','2','4','4','4','4','4','4','4','2'
-        db '2','2','2','2','2','2','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
-        db '2','2','2','2','2','2','2','2','2','1','1','1','1','1','1','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2','2'
+OutStart:                       ; DE = first output byte
+        ld a,(WinOffset)
+        ld e,a
+        ld d,0
+        ld hl,OutBits
+        add hl,de
+        ex de,hl
+        ret
+
+ApplyMask:
+        call OutStart
+        ld b,16
+.Row:
+        push bc
+        ld h,(ix+0)
+        ld l,(ix+1)
+        inc ix
+        inc ix
+        ld c,$FF
+        ld a,(TokiPhase)
+        or a
+        jr z,.Ready
+        ld b,a
+        ld a,c
+.Shift:
+        scf                     ; shift 1s in: keep the background
+        rr h
+        rr l
+        rra
+        djnz .Shift
+        ld c,a
+.Ready:
+        ld a,(de)
+        and h
+        ld (de),a
+        inc de
+        ld a,(de)
+        and l
+        ld (de),a
+        inc de
+        ld a,(de)
+        and c
+        ld (de),a
+        inc de
+        inc de                  ; next line (4 bytes per line)
+        pop bc
+        djnz .Row
+        ret
+
+ApplyPixels:
+        call OutStart
+        ld b,16
+.Row:
+        push bc
+        ld h,(ix+0)
+        ld l,(ix+1)
+        inc ix
+        inc ix
+        ld c,0
+        ld a,(TokiPhase)
+        or a
+        jr z,.Ready
+        ld b,a
+        xor a
+.Shift:
+        srl h
+        rr l
+        rra
+        djnz .Shift
+        ld c,a
+.Ready:
+        ld a,(de)
+        or h
+        ld (de),a
+        inc de
+        ld a,(de)
+        or l
+        ld (de),a
+        inc de
+        ld a,(de)
+        or c
+        ld (de),a
+        inc de
+        inc de
+        pop bc
+        djnz .Row
+        ret
+
+; About 1500 T-states: finished long before the beam reaches pixel row 48.
+BlitFrame:
+        ld a,(WinX)
+        ld e,a
+        ld d,$58
+        add a,$C0
+        ld e,a
+        ld hl,OutAttr
+        ldi
+        ldi
+        ldi
+        ldi
+        ld a,(WinX)
+        add a,$E0
+        ld e,a
+        ld d,$58
+        ldi
+        ldi
+        ldi
+        ldi
+
+        ld hl,OutBits
+        ld a,(WinX)
+        add a,$C0               ; char row 6
+        call .CharRow
+        ld a,(WinX)
+        add a,$E0               ; char row 7
+.CharRow:
+.LINE = 0
+        DUP 8
+        ld d,$40+.LINE
+        ld e,a
+        ldi
+        ldi
+        ldi
+        ldi
+.LINE = .LINE+1
+        EDUP
+        ret
+
+WinX:       db 0
+WinOffset:  db 0
+OutAttr:    defs 8,0
+OutBits:    defs 64,0
+CleanAttr:  defs 64,0
+CleanBits:  defs 512,0
+
+; 32x32 tiles, one character per tile.
+Map:    db '22222222222222222222222222222222'
+        db '22222222222222222222222222220002'
+        db '22222222222222222222222222000002'
+        db '22222220000000000000000000000002'
+        db '22220000000000000000000000004442'
+        db '20000000000000000000000000002222'
+        db '20000000000000000554444000000022'
+        db '20000000000000000552222440000002'
+        db '24444444466000000552222224400002'
+        db '22222222200000000552222222200002'
+        db '22222222211111144442222222200002'
+        db '20022222211111122222222222200002'
+        db '20000022211111122222222220000002'
+        db '20000000011111122222200000000002'
+        db '20000000011111100000000000000002'
+        db '20000000011111100000000000004442'
+        db '20000000011111100000000044422222'
+        db '20000044411111144444444422222222'
+        db '24004422211111122222222222222222'
+        db '22002222211111122222222222222222'
+        db '22000022211111122222222222000002'
+        db '22000002211111100000000000000002'
+        db '22000002211111100000000000000002'
+        db '22000000011111144466666444455442'
+        db '22440000011111122200000222255222'
+        db '22220000011111100000000000055002'
+        db '22220000011111100000000000055002'
+        db '22224400011111100000000000055062'
+        db '22222200011111100444444400055662'
+        db '22222244411111144222222244444442'
+        db '22222222211111122222222222222222'
+        db '22222222211111122222222222222222'
 MapEnd:
 
 ; Per-cell layer mask, aligned with Map (32x32).
@@ -776,10 +748,6 @@ POArmed:
         db 1
 TokiWalkFrame:
         db 0
-TokiMaskPtr:
-        dw 0
-TokiPixelPtr:
-        dw 0
 TokiPhase:
         db 0
 TokiByteX:
@@ -788,15 +756,7 @@ OldTokiByteX:
         db 2
 TokiSteps:
         db 0
-SpriteUndoBuffer:
-        defs 48,0
-TokiAttrBuffer:
-        defs 6,0
-TokiAttrWidth:
-        db 2
-ShiftMaskBuffer:
-        defs 48,0
-ShiftPixelBuffer:
-        defs 48,0
+
         INCLUDE "toki_sprites_generated.asm"
+        ASSERT $ <= IM2_HANDLER
         SAVESNA "tokitori.sna",Start
