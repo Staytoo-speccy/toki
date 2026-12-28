@@ -915,24 +915,30 @@ BlitFrame:
         djnz .NewAttrRow
 
         ; ----- blit new 16 bitmap lines -----
+        ; Keep the OutBits source pointer in memory.  Do not depend on
+        ; LDIR's post-copy HL/DE values surviving the next address calculation.
+        ld hl,OutBits
+        ld (OutLinePtr),hl
         xor a
         ld (TokiLine),a
-        ld de,OutBits
         ld b,16
 .Line:
         push bc
-        push de
         call GetCleanLine
         ld bc,CleanBits
         or a
         sbc hl,bc
         ld bc,$4000
-        add hl,bc
-        pop de
-        ex de,hl
+        add hl,bc               ; HL = destination screen address
+        push hl
+        ld hl,(OutLinePtr)      ; HL = source in OutBits
+        pop de                  ; DE = destination on screen
         ld bc,4
         ldir
-        ex de,hl               ; DE = next OutBits source line
+        ld hl,(OutLinePtr)
+        ld de,4
+        add hl,de
+        ld (OutLinePtr),hl
         pop bc
         ld a,(TokiLine)
         inc a
@@ -994,6 +1000,7 @@ GetCleanLine:
 WinX:           db 0
 WinOffset:      db 0
 TokiLine:       db 0
+OutLinePtr:     dw OutBits
 OutAttr:        defs 12,0
 AttrRows:       db 0
 AttrCols:       db 0
