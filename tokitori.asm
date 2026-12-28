@@ -322,6 +322,8 @@ DrawMap:
         inc hl
         cp '6'
         jr z,.LogColour
+        cp '5'
+        jr z,.LadderColour
         cp '1'
         jr z,.WaterColour
         sub '0'
@@ -346,6 +348,9 @@ DrawMap:
         jr .StoreColour
 .NormalWater:
         ld a,$09                  ; original blue water
+.LadderColour:
+        ld a,$1B                  ; MAGENTA ladders (PAPER + INK)
+        jr .StoreColour
 .LogColour:
         ld a,$52                  ; BRIGHT RED for log rings
         jr .StoreColour
