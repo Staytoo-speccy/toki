@@ -326,12 +326,72 @@ CheckSideTile:
 ; Jumping. The four-pixel hop is deliberately separate from walking/falling.
 ; M alone: vertical hop. M+P / M+O: hop while moving in that direction.
 ; ---------------------------------------------------------------------------
+; Carry if the tile immediately above either top corner is solid.
+; Unlike CheckSupportTile, this deliberately does not apply the waterfall lip.
+CheckCeiling:
+        ld a,(TokiY)
+        dec a
+        srl a
+        srl a
+        srl a
+        ld b,a
+        ld a,(ScrollRow)
+        add a,b
+        cp 32
+        jr nc,.CeilingClear
+        ld (FallMapRow),a
+        ld a,(TokiX)
+        srl a
+        srl a
+        srl a
+        call CheckCeilingColumn
+        ret c
+        ld a,(TokiX)
+        add a,15
+        srl a
+        srl a
+        srl a
+        call CheckCeilingColumn
+        ret
+CheckCeilingColumn:
+        cp 32
+        jr nc,.CeilingClear
+        ld c,a
+        ld a,(FallMapRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld b,0
+        add hl,bc
+        ld de,Map
+        add hl,de
+        ld a,(hl)
+        cp '2'
+        jr z,.CeilingBlocked
+        cp '4'
+        jr z,.CeilingBlocked
+        cp '6'
+        jr z,.CeilingBlocked
+.CeilingClear:
+        or a
+        ret
+.CeilingBlocked:
+        scf
+        ret
+
 JumpStanding:
         ld a,(TokiY)
         ld (JumpStartY),a
-        ld a,4
+        ld a,8
         ld (JumpSteps),a
 .Up:
+        ; Stop the ascent if either top corner would enter solid terrain.
+        call CheckCeiling
+        jr c,.StartDown
         call WaitWalkFrame
         ld a,(TokiY)
         dec a
@@ -341,8 +401,15 @@ JumpStanding:
         dec a
         ld (JumpSteps),a
         jr nz,.Up
-        ld a,4
+.StartDown:
+        ld a,(TokiY)
+        ld b,a
+        ld a,(JumpStartY)
+        sub b
         ld (JumpSteps),a
+        ld a,(JumpSteps)
+        or a
+        jr z,.StandingDone
 .Down:
         call WaitWalkFrame
         ld a,(TokiY)
@@ -353,6 +420,7 @@ JumpStanding:
         dec a
         ld (JumpSteps),a
         jr nz,.Down
+.StandingDone:
         ld a,(TokiFacing)
         cp 2
         jr z,.FrontIdle
