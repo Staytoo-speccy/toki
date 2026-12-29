@@ -909,80 +909,43 @@ DrawMapTile:
 GetMapTileAttribute:
         ld a,(TileMapType)
         cp '0'
-        jr z,.Black
-        cp '2'
-        jr z,.Stone
-        cp '4'
-        jr z,.Grass
-        cp '6'
-        jr z,.Log
-        cp 'E'
-        jr z,.EggWhite
-        cp 'F'
-        jr z,.EggWhite
-        cp 'G'
-        jr z,.EggYellow
-        cp 'H'
-        jr z,.EggYellow
-        cp 'B'
-        jr z,.Flower
-        cp 'R'
-        jr z,.Rail
-        cp 'T'
-        jr z,.Trunk
-        cp 'X'
-        jr z,.Trunk
-        cp '1'
-        jr z,.Water
-        cp '5'
-        jr z,.Ladder
-.Black:
-        ld a,$00                  ; BLACK INK + BLACK PAPER
-        ret
-.Stone:
-        ld a,$10                  ; BLACK INK + RED PAPER
-        ret
-.Grass:
-        ld a,$20                  ; BLACK INK + GREEN PAPER
-        ret
-.Log:
-        ld a,$16                  ; YELLOW INK + RED PAPER
-        ret
-.EggWhite:
-        ld a,$07                  ; WHITE INK + BLACK PAPER
-        ret
-.EggYellow:
-        ld a,$06                  ; YELLOW INK + BLACK PAPER
-        ret
-.Flower:
-        ld a,$27                  ; BRIGHT WHITE INK + GREEN PAPER
-        ret
-.Rail:
-        ld a,$06                  ; YELLOW INK + BLACK PAPER
-        ret
-.Trunk:
-        ld a,$16                  ; YELLOW INK + RED PAPER
-        ret
-.Ladder:
-        ld a,$1F                  ; MAGENTA PAPER + WHITE INK
-        ret
-.Water:
-        ; Keep the highlighted waterfall lip from the current layout.
+        jr z,.BlackForest
+
+        ; Convert this exact GBC cell's palette index to a Spectrum attribute.
+        ; ScrollRow + DrawRow selects the source map row; DrawCol selects its tile.
+        push de
+        ld a,(ScrollRow)
+        ld b,a
         ld a,(DrawRow)
-        cp 10
-        jr nz,.NormalWater
+        add a,b
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
         ld a,(DrawCol)
-        cp 9
-        jr c,.NormalWater
-        cp 15
-        jr nc,.NormalWater
-        ld a,$4D                  ; BRIGHT BLUE PAPER + CYAN INK
-        ret
-.NormalWater:
-        ld a,$0D                  ; BLUE PAPER + CYAN INK
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,LevelGbcAttrMap
+        add hl,de
+        ld a,(hl)
+        and 7
+        ld e,a
+        ld d,0
+        ld hl,SpectrumPaletteAttributes
+        add hl,de
+        ld a,(hl)
+        pop de
         ret
 
-; HL points to one 8-byte monochrome tile; draw at DrawRow/DrawCol.
+.BlackForest:
+        ; The original forest foliage is intentionally removed on Spectrum.
+        xor a
+        ret
+
 DrawTileBitmap:
         push bc
         ld a,(DrawRow)
@@ -1724,6 +1687,14 @@ LayerMap:
 
 ; Simple Spectrum tile art for level objects.
 ; 1=black pixel on the category paper/ink attribute.
+; GBC palette index -> ZX Spectrum ink/paper approximation.
+;   0: warm timber accent   1: stone red
+;   2: waterfall blue      3: yellow details on grass
+;   4: grass               5: bright waterfall highlights
+;   6: white objects on grass  7: white on black
+SpectrumPaletteAttributes:
+        db $16,$10,$0D,$26,$20,$4D,$27,$07
+
 BlankMapTile:
         db $00,$00,$00,$00,$00,$00,$00,$00
 BlankMapTile:
