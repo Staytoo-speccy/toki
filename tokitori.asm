@@ -860,15 +860,16 @@ DrawMap:
         ld (DrawCol),a
         ld b,32
 .Col:
-        ; Draw the exact BGB tile unless this cell is forest background.
-        ; Pattern 0 is an all-black tile, so foliage disappears on Spectrum.
+        ; Preserve the extracted tile pattern, except in forest background.
+        ; Pattern 0 is all black, so foliage disappears on Spectrum.
         push hl
         push de
         ld a,(iy+0)
         inc iy
-        cp a
+        ld c,a
         ld a,(hl)
         cp '0'
+        ld a,c
         jr nz,.UseTilePattern
         xor a
 .UseTilePattern:
@@ -914,7 +915,7 @@ DrawMap:
         ld a,$0D                  ; BLUE PAPER + CYAN INK
         jr .StoreColour
 .RockColour:
-        ld a,$56                  ; BRIGHT RED PAPER + YELLOW INK
+        ld a,$10                  ; RED PAPER + BLACK INK
         jr .StoreColour
 .GrassColour:
         ld a,$26                  ; GREEN PAPER + YELLOW INK
