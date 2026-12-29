@@ -680,7 +680,9 @@ WalkLeft:
         jp SetSprite
 
 WalkRightFrames:
-        db 25,43,44,45,44,43,44,25
+        ; Mirror the left walk cadence: three extracted poses across seven
+        ; one-pixel steps, then settle on the right-facing idle pose.
+        db 43,44,45,44,43,44,45,25
 WalkLeftFrames:
         ; Use the three extracted walk poses across the eight one-pixel steps,
         ; then settle on the extracted left-facing idle pose.
