@@ -36,7 +36,7 @@ These are byte-identical copies, so they identify actual raw graphics payloads. 
 
 [rom-bank-09-confirmed.png](rom-bank-09-confirmed.png) compacts the 384-tile bank 9 match: its first four rows are bank 9 tiles 0–127 (VRAM bank 1 tiles 256–383), and its remaining eight rows are bank 9 tiles 768–1023 (VRAM bank 1 tiles 0–255). This is an actual ROM-derived extraction, not a reconstruction from the screenshot.
 
-[state-standing-toki.png](state-standing-toki.png) is the monochrome 16×16 composite of OAM slots 5–8. The slots overlap at X=24 and X=32; each uses an 8×16 tile pair. OAM color 0 is transparent. The saved CGB palette luminance selects black or white, but the output contains no color. This is the saved-state standing pose, not a complete animation set.
+[state-standing-toki.png](state-standing-toki.png) is the monochrome 16×16 composite of OAM slots 5–8. The slots overlap at X=24 and X=32; each uses an 8×16 tile pair. OAM color 0 is transparent. The saved CGB palette luminance selects black or white. Color 0 remains transparent, and the PNG keeps transparency for the Spectrum mask conversion. This is the saved-state standing pose, not a complete animation set.
 
 ## Saved OAM objects
 
