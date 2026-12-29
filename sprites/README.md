@@ -17,12 +17,14 @@ The numbered PNGs in this directory are 16×16 player graphics from the Game Boy
 
 ## Spectrum data
 
-Run `python3 tools/generate_sprites.py` to regenerate `toki_sprites_generated.asm`. Each source image becomes 32 bytes of mask data and 32 bytes of monochrome pixel data. The generator also emits IDs 43–48 by mirroring left-walk frames 01–06 for right-facing movement.
+Run `python3 tools/generate_sprites.py` to regenerate `toki_sprites_generated.asm`. Each source image becomes 32 bytes of mask data and 32 bytes of monochrome pixel data. The generator also emits IDs 43–45 by mirroring left-walk frames 01–03 for right-facing movement.
 
-The current game code uses IDs 01–12, 25–26, 30–37, and 40, plus generated IDs 43–48. The remaining converted frames are available but not yet used by the game loop.
+The current game code uses IDs 01–12, 25–26, 30–37, and 40, plus generated IDs 43–45. The remaining converted frames are available but not yet used by the game loop.
 
 ## Extraction scope
 
 The repository now includes the 1 MiB Game Boy Color ROM, a BGB save state, a level tile viewer capture, and a gameplay screenshot/video. The 42 numbered PNGs cover Toki’s player animation; they do not include the flowers, eggs, or terrain objects visible in the level.
 
-The existing generator only converts those pre-cropped PNGs. It does not read the ROM or save state. The ROM is the source to search for the full asset set; the save state and level captures are useful for identifying which graphics are active in the current level. A separate extraction step is needed before additional level-object sprites can be converted.
+The existing generator converts those pre-cropped PNGs to Spectrum data. It does not yet extract graphics from the ROM. The level captures help identify the flowers, eggs, and terrain objects, but those assets still need their own extraction and conversion pass.
+
+A frame-by-frame review found that IDs 04–06 are turning frames, not walking frames. The original walk tables incorrectly used them and their generated mirrors. This branch changes walking to cycle IDs 01–03, adds IDs 04–06 to both directions of the full turn sequence, and emits only the three valid mirrored walk frames.
