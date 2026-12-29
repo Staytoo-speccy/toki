@@ -4,7 +4,7 @@
 ; Flowers are foreground sprites: drawn AFTER Toki so they can cover him.
 ; Toki sprite shape is extracted from the original BGB save state.
 ; BESS metadata locates VRAM at the exact offset; OAM entries 5-8 form
-; the four overlapping 8x16 objects that compose the standing player frame.
+; the four overlapping 8x16 objects that compose the left-facing standing frame.
 ; The mask below is the true composite silhouette, not a hand-drawn substitute.
 
         DEVICE ZXSPECTRUM48
@@ -611,7 +611,7 @@ WalkRight:
         inc a
         ld (TokiX),a
 
-        ; Eight distinct animation phases across the eight one-pixel steps.
+        ; Cycle the three side-walk poses and finish on the facing idle frame.
         ld a,(TokiWalkFrame)
         ld e,a
         ld d,0
@@ -680,9 +680,11 @@ WalkLeft:
         jp SetSprite
 
 WalkRightFrames:
-        db 25,43,44,45,46,47,48,25
+        db 25,43,44,45,44,43,44,25
 WalkLeftFrames:
-        db 26,1,2,3,4,5,6,26
+        ; Use the three extracted walk poses across the eight one-pixel steps,
+        ; then settle on the extracted left-facing idle pose.
+        db 1,2,3,2,1,2,3,26
 
 SetIdleRight:
         ld a,25
@@ -706,12 +708,24 @@ TurnRightToLeft:
         call ShowTurnFrame
         ld a,7
         call ShowTurnFrame
+        ld a,6
+        call ShowTurnFrame
+        ld a,5
+        call ShowTurnFrame
+        ld a,4
+        call ShowTurnFrame
         ld a,26
         jp SetSprite
 
 TurnLeftToRight:
         ld a,1
         ld (TokiFacing),a
+        ld a,4
+        call ShowTurnFrame
+        ld a,5
+        call ShowTurnFrame
+        ld a,6
+        call ShowTurnFrame
         ld a,7
         call ShowTurnFrame
         ld a,8
