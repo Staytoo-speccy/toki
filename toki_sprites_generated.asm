@@ -2,7 +2,7 @@
 
 ; Each sprite stores 16 rows of 2 mask bytes followed by 16 rows of 2 pixel bytes.
 
-; IDs 1..42 are the original sheet order; IDs 43..48 mirror walking sprites 1..6.
+; IDs 1..42 are the original sheet order; IDs 43..45 mirror left-walking sprites 1..3.
 
 SpriteMaskPointers:
 
@@ -96,12 +96,6 @@ SpriteMaskPointers:
 
         dw SpriteMask_45
 
-        dw SpriteMask_46
-
-        dw SpriteMask_47
-
-        dw SpriteMask_48
-
 SpritePixelPointers:
 
         dw SpritePixels_01
@@ -193,12 +187,6 @@ SpritePixelPointers:
         dw SpritePixels_44
 
         dw SpritePixels_45
-
-        dw SpritePixels_46
-
-        dw SpritePixels_47
-
-        dw SpritePixels_48
 
 SpriteMask_01:
         db $FF,$FF,$FC,$3F,$F8,$1F,$F8,$1F,$F0,$0F,$F0,$0F,$F0,$07,$E0,$07
@@ -559,27 +547,3 @@ SpriteMask_45:
 SpritePixels_45:
         db $01,$80,$03,$C0,$07,$F0,$07,$D0,$0F,$D0,$0F,$F0,$0F,$E0,$1F,$E0
         db $1C,$98,$1C,$18,$3F,$F8,$1F,$F0,$0E,$10,$0C,$00,$00,$00,$00,$00
-
-SpriteMask_46:
-        db $FF,$FF,$FC,$3F,$F8,$1F,$F8,$0F,$F0,$0F,$F0,$0F,$E0,$0F,$E0,$07
-        db $E0,$07,$E0,$07,$E0,$07,$E0,$07,$E0,$07,$F0,$0F,$F0,$1F,$F0,$1F
-
-SpritePixels_46:
-        db $00,$00,$01,$80,$03,$C0,$07,$F0,$07,$E0,$0F,$E0,$0F,$F0,$0F,$F0
-        db $1F,$F0,$1E,$98,$0E,$18,$17,$38,$0F,$F0,$0F,$00,$00,$00,$00,$00
-
-SpriteMask_47:
-        db $FF,$FF,$FC,$3F,$F8,$1F,$F8,$0F,$F0,$0F,$F0,$0F,$E0,$0F,$E0,$07
-        db $E0,$07,$E0,$07,$E0,$07,$E0,$07,$E0,$07,$F0,$0F,$F0,$0F,$F0,$0F
-
-SpritePixels_47:
-        db $00,$00,$01,$80,$03,$C0,$07,$F0,$07,$E0,$0F,$E0,$0F,$F0,$0F,$F0
-        db $1F,$F0,$1F,$48,$0F,$08,$17,$98,$0F,$F0,$0F,$00,$00,$00,$00,$00
-
-SpriteMask_48:
-        db $FC,$3F,$F8,$1F,$F8,$0F,$F0,$0F,$F0,$0F,$E0,$0F,$E0,$07,$E0,$07
-        db $E0,$07,$E0,$07,$E0,$07,$E0,$07,$E0,$07,$F0,$0F,$F8,$0F,$F8,$0F
-
-SpritePixels_48:
-        db $01,$80,$03,$C0,$07,$F0,$07,$E0,$0F,$E0,$0F,$F0,$0F,$F0,$1F,$F0
-        db $1E,$98,$0E,$18,$17,$38,$0F,$F0,$0F,$F0,$07,$00,$00,$00,$00,$00
