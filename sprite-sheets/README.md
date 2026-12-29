@@ -36,6 +36,8 @@ These are byte-identical copies, so they identify actual raw graphics payloads. 
 
 [rom-bank-09-confirmed.png](rom-bank-09-confirmed.png) compacts the 384-tile bank 9 match: its first four rows are bank 9 tiles 0–127 (VRAM bank 1 tiles 256–383), and its remaining eight rows are bank 9 tiles 768–1023 (VRAM bank 1 tiles 0–255). This is an actual ROM-derived extraction, not a reconstruction from the screenshot.
 
+[state-standing-toki.png](state-standing-toki.png) is the monochrome 16×16 composite of OAM slots 5–8. The slots overlap at X=24 and X=32; each uses an 8×16 tile pair. OAM color 0 is treated as transparent, and the remaining 2bpp values are thresholded to black/white. This is the saved-state standing pose, not a complete animation set.
+
 ## Saved OAM objects
 
 [state-oam-objects.png](state-oam-objects.png) reconstructs all 40 OAM slots from the BGB state as 8×16 objects, including tile-bank selection and flip flags. The saved LCDC register is 0xE7, whose sprite-size bit selects 8×16 objects. Each OAM slot provides Y, X, tile number and attributes; it is the live display list for this one saved instant, not an animation table. Slots are laid out 10 columns by 4 rows in OAM order (slot 0 at top-left). Offscreen/unused slots can appear blank or show tile 0. Tile color 0 is rendered white; all tile values use the same black/white threshold as the contact sheets.
