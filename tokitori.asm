@@ -825,7 +825,7 @@ WaitRelease:
         ret
 
 DrawMap:
-        ; HL = Map + ScrollRow*32; IX = matching LayerMap row
+        ; HL = Map + ScrollRow*32; IY = matching extracted tile-pattern row.
         ld a,(ScrollRow)
         ld l,a
         ld h,0
@@ -837,9 +837,19 @@ DrawMap:
         ld de,Map
         add hl,de
         push hl
-        pop ix
-        ld de,LayerMap-Map
-        add ix,de
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,LevelTilePatternMap
+        add hl,de
+        push hl
+        pop iy
+        pop hl
         ld de,$5800
         xor a
         ld (DrawRow),a
@@ -850,10 +860,23 @@ DrawMap:
         ld (DrawCol),a
         ld b,32
 .Col:
-        ld a,(ix+0)
-        inc ix
-        cp '1'
-        jr z,.ForegroundMarker
+        ; Draw the exact BGB 8x8 tile pattern for this level cell.
+        push hl
+        push de
+        ld a,(iy+0)
+        inc iy
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,LevelTilePatterns
+        add hl,de
+        call DrawTileBitmap
+        pop de
+        pop hl
+
+        ; Keep the existing collision map's terrain classes for Spectrum colours.
         ld a,(hl)
         inc hl
         cp '6'
@@ -862,16 +885,14 @@ DrawMap:
         jr z,.LadderColour
         cp '1'
         jr z,.WaterColour
-        sub '0'
-        ld c,a
-        add a,a
-        add a,a
-        add a,a
-        or c                      ; PAPER and INK same colour
+        cp '2'
+        jr z,.RockColour
+        cp '4'
+        jr z,.GrassColour
+        ld a,$04                  ; dark foliage: black with green detail
         jr .StoreColour
 .WaterColour:
-        ; Only map row 11, columns 10-15 (1-based) is walkable water.
-        ; All other water keeps the original dark-blue attribute.
+        ; Highlight the walkable waterfall lip in the visible start viewport.
         ld a,(DrawRow)
         cp 10
         jr nz,.NormalWater
@@ -880,21 +901,22 @@ DrawMap:
         jr c,.NormalWater
         cp 15
         jr nc,.NormalWater
-        ld a,$6D                  ; BRIGHT CYAN walkable water
+        ld a,$4D                  ; BRIGHT BLUE PAPER + CYAN INK
         jr .StoreColour
 .NormalWater:
-        ld a,$09                  ; original blue water
+        ld a,$0D                  ; BLUE PAPER + CYAN INK
+        jr .StoreColour
+.RockColour:
+        ld a,$56                  ; BRIGHT RED PAPER + YELLOW INK
+        jr .StoreColour
+.GrassColour:
+        ld a,$26                  ; GREEN PAPER + YELLOW INK
         jr .StoreColour
 .LadderColour:
-        ld a,$1B                  ; MAGENTA ladders (PAPER + INK)
+        ld a,$1F                  ; MAGENTA PAPER + WHITE INK
         jr .StoreColour
 .LogColour:
-        ld a,$52                  ; BRIGHT RED for log rings
-        jr .StoreColour
-.ForegroundMarker:
-        inc hl                    ; skip map cell under foreground marker
-        ld a,$7F                  ; BRIGHT WHITE PAPER + INK diagnostic tile
-        jr .StoreColour
+        ld a,$56                  ; BRIGHT RED PAPER + YELLOW INK
 .StoreColour:
         ld (de),a
         inc de
@@ -907,6 +929,134 @@ DrawMap:
         inc a
         ld (DrawRow),a
         djnz .Row
+        ret
+
+; HL points to one 8-byte monochrome tile; draw at DrawRow/DrawCol.
+DrawTileBitmap:
+        push bc
+        ld a,(DrawRow)
+        and 7
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        add a,a
+        ld e,a
+        ld a,(DrawCol)
+        or e
+        ld e,a
+        ld a,(DrawRow)
+        and $18
+        add a,$40
+        ld d,a
+        ld b,8
+.BitmapRow:
+        ld a,(hl)
+        ld (de),a
+        inc hl
+        inc d
+        djnz .BitmapRow
+        pop bc
+        ret
+
+; Repaint marked foreground tiles after Toki so flowers and rails cover him.
+DrawForegroundTiles:
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,LayerMap
+        add hl,de
+        push hl
+        pop ix
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,LevelTilePatternMap
+        add hl,de
+        push hl
+        pop iy
+        xor a
+        ld (DrawRow),a
+        ld b,24
+.FgRow:
+        push bc
+        xor a
+        ld (DrawCol),a
+        ld b,32
+.FgCol:
+        ld a,(iy+0)
+        inc iy
+        ld (TilePatternIndex),a
+        ld a,(ix+0)
+        inc ix
+        cp '1'
+        jr nz,.Next
+        call RestoreForegroundAttribute
+        ld a,(TilePatternIndex)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,LevelTilePatterns
+        add hl,de
+        call DrawTileBitmap
+.Next:
+        ld a,(DrawCol)
+        inc a
+        ld (DrawCol),a
+        djnz .FgCol
+        pop bc
+        ld a,(DrawRow)
+        inc a
+        ld (DrawRow),a
+        djnz .FgRow
+        ret
+
+RestoreForegroundAttribute:
+        ld a,(DrawRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,(DrawCol)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,CleanAttr
+        add hl,de
+        ld a,(hl)
+        push af
+        ld a,(DrawRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,(DrawCol)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,$5800
+        add hl,de
+        ex de,hl
+        pop af
+        ld (de),a
         ret
 
 ; ---------------------------------------------------------------------------
@@ -961,6 +1111,7 @@ ReplaceToki:
         halt
         di
         call BlitFrame
+        call DrawForegroundTiles
         ld a,(TokiByteX)
         ld (OldTokiByteX),a
         ld a,(TokiY)
@@ -1511,7 +1662,10 @@ JumpStartY:
         db 0
 JumpSteps:
         db 0
+TilePatternIndex:
+        db 0
 
         INCLUDE "toki_sprites_generated.asm"
+        INCLUDE "level1_tiles_generated.asm"
         ASSERT $ <= IM2_HANDLER
         SAVESNA "tokitori.sna",Start
