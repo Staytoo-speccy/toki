@@ -4,7 +4,7 @@ These indexed contact sheets are generated from the repository's `.gbc` ROM and 
 
 ## BGB state VRAM
 
-`state-vram-bank-0.png` and `state-vram-bank-1.png` show the 512 8x8 tiles currently loaded in each 8 KiB VRAM bank at the saved moment. Pixel values are displayed as four gray levels.
+`state-vram-bank-0.png` and `state-vram-bank-1.png` show the 512 8x8 tiles currently loaded in each 8 KiB VRAM bank at the saved moment. Rendered in black and white: 2bpp values 0–1 become white; values 2–3 become black.
 
 Each sheet has 32 columns. Read tile IDs left to right, then top to bottom. For the state sheets, tile ID 0 is the top-left cell and each bank has IDs 0–511. The files are 2x scaled for readability.
 
@@ -38,7 +38,7 @@ These are byte-identical copies, so they identify actual raw graphics payloads. 
 
 ## Saved OAM objects
 
-[state-oam-objects.png](state-oam-objects.png) reconstructs all 40 OAM slots from the BGB state as 8×16 objects, including tile-bank selection and flip flags. Slots are laid out 10 columns by 4 rows in OAM order (slot 0 at top-left). Offscreen/unused slots can appear blank or show tile 0. Tile 0 in each object is transparent and rendered white.
+[state-oam-objects.png](state-oam-objects.png) reconstructs all 40 OAM slots from the BGB state as 8×16 objects, including tile-bank selection and flip flags. Slots are laid out 10 columns by 4 rows in OAM order (slot 0 at top-left). Offscreen/unused slots can appear blank or show tile 0. Tile color 0 is rendered white; all tile values use the same black/white threshold as the contact sheets.
 
 ### OAM slot metadata
 
