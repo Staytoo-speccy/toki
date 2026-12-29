@@ -860,11 +860,18 @@ DrawMap:
         ld (DrawCol),a
         ld b,32
 .Col:
-        ; Draw the exact BGB 8x8 tile pattern for this level cell.
+        ; Draw the exact BGB tile unless this cell is forest background.
+        ; Pattern 0 is an all-black tile, so foliage disappears on Spectrum.
         push hl
         push de
         ld a,(iy+0)
         inc iy
+        cp a
+        ld a,(hl)
+        cp '0'
+        jr nz,.UseTilePattern
+        xor a
+.UseTilePattern:
         ld l,a
         ld h,0
         add hl,hl
