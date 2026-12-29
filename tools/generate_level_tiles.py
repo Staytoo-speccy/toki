@@ -18,7 +18,7 @@ def find_vram_block(data: bytes) -> bytes:
         if offset < 0:
             break
         if offset + 8 <= len(data):
-            size = int.from_bytes(data[offset + 4:offset + 8], "little")
+            size = int.from_bytes(data[offset + 4:offset + 8], "big")
             end = offset + 8 + size
             if size == BLOCK_SIZE and end <= len(data):
                 return data[offset + 8:end]
