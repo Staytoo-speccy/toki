@@ -680,9 +680,9 @@ WalkLeft:
         jp SetSprite
 
 WalkRightFrames:
-        db 25,43,44,45,46,47,48,25
+        db 25,43,44,45,44,43,44,25
 WalkLeftFrames:
-        db 26,1,2,3,4,5,6,26
+        db 26,1,2,3,2,1,2,26
 
 SetIdleRight:
         ld a,25
@@ -706,12 +706,24 @@ TurnRightToLeft:
         call ShowTurnFrame
         ld a,7
         call ShowTurnFrame
+        ld a,6
+        call ShowTurnFrame
+        ld a,5
+        call ShowTurnFrame
+        ld a,4
+        call ShowTurnFrame
         ld a,26
         jp SetSprite
 
 TurnLeftToRight:
         ld a,1
         ld (TokiFacing),a
+        ld a,4
+        call ShowTurnFrame
+        ld a,5
+        call ShowTurnFrame
+        ld a,6
+        call ShowTurnFrame
         ld a,7
         call ShowTurnFrame
         ld a,8
