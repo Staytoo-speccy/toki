@@ -221,6 +221,7 @@ CheckFall:
         ld a,(FallActive)
         or a
         ret z
+        call SnapToSupportRow
 .ForceLand:
         xor a
         ld (FallActive),a
@@ -436,6 +437,8 @@ JumpStanding:
         jp SetSprite
 
 JumpRight:
+        xor a
+        ld (TokiWalkFrame),a
         ld a,(TokiY)
         ld (JumpStartY),a
         ; Rise four pixels before crossing the platform edge.
@@ -463,8 +466,16 @@ JumpRight:
         ld a,(TokiX)
         inc a
         ld (TokiX),a
-        ld a,25
+        ld a,(TokiWalkFrame)
+        ld e,a
+        ld d,0
+        ld hl,WalkRightFrames
+        add hl,de
+        ld a,(hl)
         ld (TokiSpriteId),a
+        ld a,(TokiWalkFrame)
+        inc a
+        ld (TokiWalkFrame),a
         call ReplaceToki
         ld a,(JumpSteps)
         dec a
@@ -476,6 +487,8 @@ JumpRight:
         jp JumpFinish
 
 JumpLeft:
+        xor a
+        ld (TokiWalkFrame),a
         ld a,(TokiY)
         ld (JumpStartY),a
         ld a,4
@@ -501,8 +514,16 @@ JumpLeft:
         ld a,(TokiX)
         dec a
         ld (TokiX),a
-        ld a,26
+        ld a,(TokiWalkFrame)
+        ld e,a
+        ld d,0
+        ld hl,WalkLeftFrames
+        add hl,de
+        ld a,(hl)
         ld (TokiSpriteId),a
+        ld a,(TokiWalkFrame)
+        inc a
+        ld (TokiWalkFrame),a
         call ReplaceToki
         ld a,(JumpSteps)
         dec a
@@ -532,6 +553,7 @@ JumpFinish:
         jr nz,.ReturnDown
         ret
 .LandedHigh:
+        call SnapToSupportRow
         ld a,(TokiFacing)
         or a
         jr z,.LandLeft
@@ -540,6 +562,17 @@ JumpFinish:
 .LandLeft:
         ld a,26
         jp SetSprite
+
+; Place Toki flush on the top of the supporting tile row.
+; FallMapRow is set by CheckFall or JumpHasSupport.
+SnapToSupportRow:
+        ld a,(FallMapRow)
+        add a,a
+        add a,a
+        add a,a
+        sub 16
+        ld (TokiY),a
+        ret
 
 ; Carry if either foot is supported at the current (raised) Y coordinate.
 JumpHasSupport:
