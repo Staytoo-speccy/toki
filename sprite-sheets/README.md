@@ -17,3 +17,46 @@ Each sheet has 32 columns. Read tile IDs left to right, then top to bottom. For 
 Some ROM data may be compressed or executable code, so these pages are exhaustive candidates rather than a claim that every cell is a real sprite. The state VRAM sheets are the strongest source for graphics actually loaded by the game at this save point.
 
 Please label candidates by sheet filename and tile index. For multi-tile sprites, note the top-left tile index and the width/height in tiles.
+
+## Confirmed ROM-to-VRAM matches
+
+The BGB state contains the live 16 KiB VRAM image. Comparing its 16-byte tiles with 16-byte-aligned ROM data found these exact contiguous matches:
+
+| ROM byte range (end exclusive) | ROM bank / tile range | VRAM bank / tile range | Tiles |
+| --- | --- | --- | ---: |
+| `0x24000–0x24800` | bank 9, tiles 0–127 | bank 1, tiles 256–383 | 128 |
+| `0x27000–0x28000` | bank 9, tiles 768–1023 | bank 1, tiles 0–255 | 256 |
+| `0x17E00–0x18000` | bank 5, tiles 367–399 | bank 0, tiles 208–239 | 32 |
+| `0x29E00–0x29E80` | bank 10, tiles 440–447 | bank 0, tiles 28–35 | 8 |
+| `0x64000–0x64080` | bank 25, tiles 1016–1023 | bank 0, tiles 0–7 | 8 |
+| `0x84000–0x84080` | bank 33, tiles 0–7 | bank 0, tiles 16–23 | 8 |
+| `0x84800–0x84880` | bank 33, tiles 128–135 | bank 0, tiles 8–15 | 8 |
+
+These are byte-identical copies, so they identify actual raw graphics payloads. Tile art is still assembled into objects by OAM and backgrounds by tile maps; a tile number alone is not a complete sprite.
+
+## Saved OAM objects
+
+[state-oam-objects.png](state-oam-objects.png) reconstructs all 40 OAM slots from the BGB state as 8×16 objects, including tile-bank selection and flip flags. Slots are laid out 10 columns by 4 rows in OAM order (slot 0 at top-left). Offscreen/unused slots can appear blank or show tile 0. Tile 0 in each object is transparent and rendered white.
+
+### OAM slot metadata
+
+Slot, screen position, first tile, VRAM bank, palette and flips (from the saved state):
+
+| Slot | X | Y | Tile | VRAM bank | Palette | Flip X/Y |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 5 | 24 | 48 | 0 | 0 | 0 | 0/0 |
+| 6 | 24 | 48 | 2 | 0 | 1 | 0/0 |
+| 7 | 32 | 48 | 4 | 0 | 0 | 0/0 |
+| 8 | 32 | 48 | 6 | 0 | 1 | 0/0 |
+| 9 | 8 | 8 | 8 | 0 | 6 | 0/0 |
+| 10 | 8 | 8 | 10 | 0 | 5 | 0/0 |
+| 11 | 16 | 8 | 12 | 0 | 6 | 0/0 |
+| 12 | 16 | 8 | 14 | 0 | 5 | 0/0 |
+| 13 | 24 | 8 | 32 | 0 | 5 | 0/0 |
+| 14 | 32 | 8 | 34 | 0 | 5 | 0/0 |
+| 15 | 8 | 120 | 16 | 0 | 6 | 0/0 |
+| 16 | 8 | 120 | 18 | 0 | 5 | 0/0 |
+| 17 | 16 | 120 | 20 | 0 | 6 | 0/0 |
+| 18 | 16 | 120 | 22 | 0 | 5 | 0/0 |
+| 19 | 24 | 120 | 72 | 0 | 5 | 0/0 |
+| 20 | 32 | 120 | 74 | 0 | 5 | 0/0 |
