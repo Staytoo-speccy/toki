@@ -913,6 +913,7 @@ GetMapTileAttribute:
 
         ; Convert this exact GBC cell's palette index to a Spectrum attribute.
         ; ScrollRow + DrawRow selects the source map row; DrawCol selects its tile.
+        push bc
         push de
         ld a,(ScrollRow)
         ld b,a
@@ -939,6 +940,7 @@ GetMapTileAttribute:
         add hl,de
         ld a,(hl)
         pop de
+        pop bc
         ret
 
 .BlackForest:
