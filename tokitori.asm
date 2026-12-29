@@ -1,6 +1,7 @@
 ; Toki Tori - Level 1 terrain type map (32x32)
 ; Each map character is one 8x8 tile:
-; 0=dark forest/background, 1=water, 2=earth/rock, 4=grass, 5=ladder, 6=log (bright red).
+; 0=black forest, 1=water, 2=stone, 4=grass, 5=ladder, 6=logs.
+; E/F/G/H=egg quadrants, B=flower, R=rail, T/X=tree trunk/hole.
 ; Flowers are foreground sprites: drawn AFTER Toki so they can cover him.
 ; Toki sprite shape is extracted from the original BGB save state.
 ; BESS metadata locates VRAM at the exact offset; OAM entries 5-8 form
@@ -939,6 +940,236 @@ DrawMap:
         djnz .Row
         ret
 
+DrawMap:
+        ; HL = Map + ScrollRow*32; IY = matching extracted tile-pattern row.
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,Map
+        add hl,de
+        push hl
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,LevelTilePatternMap
+        add hl,de
+        push hl
+        pop iy
+        pop hl
+        ld de,$5800
+        xor a
+        ld (DrawRow),a
+        ld b,24
+.Row:
+        push bc
+        xor a
+        ld (DrawCol),a
+        ld b,32
+.Col:
+        push hl
+        push de
+        ld a,(iy+0)
+        inc iy
+        ld (TilePatternIndex),a
+        ld a,(hl)
+        ld (TileMapType),a
+        call DrawMapTile
+        pop de
+        pop hl
+        call GetMapTileAttribute
+        ld (de),a
+        inc de
+        inc hl
+        ld a,(DrawCol)
+        inc a
+        ld (DrawCol),a
+        djnz .Col
+        pop bc
+        ld a,(DrawRow)
+        inc a
+        ld (DrawRow),a
+        djnz .Row
+        ret
+
+; Draw the Spectrum version of the tile selected by TileMapType.
+DrawMapTile:
+        ld a,(TileMapType)
+        cp '0'
+        jp z,.Blank
+        cp '2'
+        jp z,.Stone
+        cp '4'
+        jp z,.Grass
+        cp '6'
+        jp z,.Log
+        cp 'E'
+        jp z,.EggTopLeft
+        cp 'F'
+        jp z,.EggTopRight
+        cp 'G'
+        jp z,.EggBottomLeft
+        cp 'H'
+        jp z,.EggBottomRight
+        cp 'B'
+        jp z,.Flower
+        cp 'R'
+        jp z,.Rail
+        cp 'T'
+        jp z,.Trunk
+        cp 'X'
+        jp z,.TrunkHole
+
+        ; Water, ladders and other map details keep their extracted 1bpp tile.
+        ld a,(TilePatternIndex)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,LevelTilePatterns
+        add hl,de
+        jp DrawTileBitmap
+
+.Blank:
+        ld hl,BlankMapTile
+        jp DrawTileBitmap
+.Stone:
+        ; Interleave four 8x8 corner patterns into 16x16 stone blocks.
+        ld a,(ScrollRow)
+        ld e,a
+        ld a,(DrawRow)
+        add a,e
+        and 1
+        add a,a
+        ld e,a
+        ld a,(DrawCol)
+        and 1
+        or e
+        add a,a
+        add a,a
+        add a,a
+        ld l,a
+        ld h,0
+        ld de,StoneMapTiles
+        add hl,de
+        jp DrawTileBitmap
+.Grass:
+        ld hl,GrassMapTile
+        jp DrawTileBitmap
+.Log:
+        ld hl,LogMapTile
+        jp DrawTileBitmap
+.EggTopLeft:
+        ld hl,EggTopLeftTile
+        jp DrawTileBitmap
+.EggTopRight:
+        ld hl,EggTopRightTile
+        jp DrawTileBitmap
+.EggBottomLeft:
+        ld hl,EggBottomLeftTile
+        jp DrawTileBitmap
+.EggBottomRight:
+        ld hl,EggBottomRightTile
+        jp DrawTileBitmap
+.Flower:
+        ld hl,FlowerMapTile
+        jp DrawTileBitmap
+.Rail:
+        ld hl,RailMapTile
+        jp DrawTileBitmap
+.Trunk:
+        ld hl,TrunkMapTile
+        jp DrawTileBitmap
+.TrunkHole:
+        ld hl,TrunkHoleMapTile
+        jp DrawTileBitmap
+
+GetMapTileAttribute:
+        ld a,(TileMapType)
+        cp '0'
+        jr z,.Black
+        cp '2'
+        jr z,.Stone
+        cp '4'
+        jr z,.Grass
+        cp '6'
+        jr z,.Log
+        cp 'E'
+        jr z,.EggWhite
+        cp 'F'
+        jr z,.EggWhite
+        cp 'G'
+        jr z,.EggYellow
+        cp 'H'
+        jr z,.EggYellow
+        cp 'B'
+        jr z,.Flower
+        cp 'R'
+        jr z,.Rail
+        cp 'T'
+        jr z,.Trunk
+        cp 'X'
+        jr z,.Trunk
+        cp '1'
+        jr z,.Water
+        cp '5'
+        jr z,.Ladder
+.Black:
+        ld a,$00                  ; BLACK INK + BLACK PAPER
+        ret
+.Stone:
+        ld a,$10                  ; BLACK INK + RED PAPER
+        ret
+.Grass:
+        ld a,$20                  ; BLACK INK + GREEN PAPER
+        ret
+.Log:
+        ld a,$16                  ; YELLOW INK + RED PAPER
+        ret
+.EggWhite:
+        ld a,$07                  ; WHITE INK + BLACK PAPER
+        ret
+.EggYellow:
+        ld a,$06                  ; YELLOW INK + BLACK PAPER
+        ret
+.Flower:
+        ld a,$27                  ; BRIGHT WHITE INK + GREEN PAPER
+        ret
+.Rail:
+        ld a,$06                  ; YELLOW INK + BLACK PAPER
+        ret
+.Trunk:
+        ld a,$16                  ; YELLOW INK + RED PAPER
+        ret
+.Ladder:
+        ld a,$1F                  ; MAGENTA PAPER + WHITE INK
+        ret
+.Water:
+        ; Keep the highlighted waterfall lip from the current layout.
+        ld a,(DrawRow)
+        cp 10
+        jr nz,.NormalWater
+        ld a,(DrawCol)
+        cp 9
+        jr c,.NormalWater
+        cp 15
+        jr nc,.NormalWater
+        ld a,$4D                  ; BRIGHT BLUE PAPER + CYAN INK
+        ret
+.NormalWater:
+        ld a,$0D                  ; BLUE PAPER + CYAN INK
+        ret
+
 ; HL points to one 8-byte monochrome tile; draw at DrawRow/DrawCol.
 DrawTileBitmap:
         push bc
@@ -969,6 +1200,7 @@ DrawTileBitmap:
 
 ; Repaint marked foreground tiles after Toki so flowers and rails cover him.
 DrawForegroundTiles:
+        ; IX = layer mask, IY = extracted tile indices, HL = collision/object map.
         ld a,(ScrollRow)
         ld l,a
         ld h,0
@@ -981,6 +1213,7 @@ DrawForegroundTiles:
         add hl,de
         push hl
         pop ix
+
         ld a,(ScrollRow)
         ld l,a
         ld h,0
@@ -993,6 +1226,18 @@ DrawForegroundTiles:
         add hl,de
         push hl
         pop iy
+
+        ld a,(ScrollRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld de,Map
+        add hl,de
+
         xor a
         ld (DrawRow),a
         ld b,24
@@ -1005,10 +1250,33 @@ DrawForegroundTiles:
         ld a,(iy+0)
         inc iy
         ld (TilePatternIndex),a
+        ld a,(hl)
+        inc hl
+        ld (TileMapType),a
         ld a,(ix+0)
         inc ix
         cp '1'
         jr nz,.Next
+
+        push hl
+        ld a,(TileMapType)
+        cp 'E'
+        jr z,.CustomForeground
+        cp 'F'
+        jr z,.CustomForeground
+        cp 'G'
+        jr z,.CustomForeground
+        cp 'H'
+        jr z,.CustomForeground
+        cp 'B'
+        jr z,.CustomForeground
+        cp 'R'
+        jr z,.CustomForeground
+        cp 'T'
+        jr z,.CustomForeground
+        cp 'X'
+        jr z,.CustomForeground
+
         call RestoreForegroundAttribute
         ld a,(TilePatternIndex)
         ld l,a
@@ -1019,6 +1287,13 @@ DrawForegroundTiles:
         ld de,LevelTilePatterns
         add hl,de
         call DrawTileBitmap
+        pop hl
+        jr .Next
+
+.CustomForeground:
+        call SetForegroundMapAttribute
+        call DrawMapTile
+        pop hl
 .Next:
         ld a,(DrawCol)
         inc a
@@ -1029,6 +1304,26 @@ DrawForegroundTiles:
         inc a
         ld (DrawRow),a
         djnz .FgRow
+        ret
+
+SetForegroundMapAttribute:
+        call GetMapTileAttribute
+        ld c,a
+        ld a,(DrawRow)
+        ld l,a
+        ld h,0
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld a,(DrawCol)
+        ld e,a
+        ld d,0
+        add hl,de
+        ld de,$5800
+        add hl,de
+        ld (hl),c
         ret
 
 RestoreForegroundAttribute:
@@ -1547,32 +1842,32 @@ CleanBits:  defs 6144,0
 Map:    db '22222222222222222222222222222222'
         db '22222222222222222222222222220002'
         db '22222222222222222222222222000002'
-        db '22222220000000000000000000000002'
+        db '2222222000000000000000000000B002'
         db '22220000000000000000000000004442'
         db '20000000000000000000000000002222'
         db '20000000000000000554444000000022'
-        db '20000000000000000552222440000002'
-        db '24444444466000000552222224400002'
-        db '22222222200000000552222222200002'
+        db '2000BBB0RRR000000552222440000002'
+        db '244444444660000EF552222224400002'
+        db '222222222000000GH552222222200002'
         db '22222222211111144442222222200002'
         db '20022222211111122222222222200002'
         db '20000022211111122222222220000002'
-        db '20000000011111122222200000000002'
-        db '20000000011111100000000000000002'
-        db '20000000011111100000000000044442'
-        db '20000000011111100000000044422222'
-        db '20000044411111144444444422222222'
+        db '200000000111111222222000000EFB02'
+        db '200000000111111000000000000GHBB2'
+        db '2000EF000111111EF0000B0000044442'
+        db '2B00GH000111111GH0000B0044422222'
+        db '2B000044411111144444444422222222'
         db '24004422211111122222222222222222'
         db '22002222211111122222222222222222'
         db '22000022211111122222222222000002'
-        db '22000002211111100000000000000002'
-        db '22000002211111100000000000000002'
+        db '220000022111111EF0000000B00EF002'
+        db '220000022111111GH0000000B00GH002'
         db '22000000011111144466666444455442'
         db '22440000011111122200000222255222'
-        db '22220000011111100000000000055002'
-        db '22220000011111100000000000055002'
-        db '22224400011111100000000000055062'
-        db '22222200011111100444444400055662'
+        db '2222EF00011111100000000000055002'
+        db '2222GH0001111110000TTTTTT0055002'
+        db '2222440B01111110000TTTXTTEF55062'
+        db '2222220B01111110044444440GH55662'
         db '22222244411111144222222244444442'
         db '22222222211111122222222222222222'
         db '22222222211111122222222222222222'
@@ -1608,27 +1903,55 @@ LayerMap:
         db '00000000000000000000000000000000'
         db '00001100000000000000000000000000'
         db '00001100000000000001111110000000'
-        db '00000001000000011001111111100000'
+        db '00000001000000011001110111100000'
         db '00000001000000011000000001100000'
         db '00000000000000000000000000000000'
         db '00000000000000000000000000000000'
         db '00000000000000000000000000000000'
         ASSERT MapEnd-Map=1024
 
-; Foreground flower sprite positions (tile X,Y).
-; These are NOT background colours. Draw flower graphics after Toki's sprite
-; so the plants visually cover him when he walks behind them.
-FlowerCount:
-        db 10
-FlowerPositions:
-        db 28,3,4,7,5,7,6,7,29,14,30,14,21,16,1,17,1,16,24,22,7,28
+; Simple Spectrum tile art for level objects.
+; 1=black pixel on the category paper/ink attribute.
+BlankMapTile:
+        db $00,$00,$00,$00,$00,$00,$00,$00
+StoneMapTiles:
+        db $FF,$80,$80,$80,$80,$80,$80,$80
+        db $FF,$01,$01,$01,$01,$01,$01,$01
+        db $80,$80,$80,$80,$80,$80,$80,$FF
+        db $01,$01,$01,$01,$01,$01,$01,$FF
+GrassMapTile:
+        db $AA,$55,$10,$00,$24,$00,$42,$00
+LogMapTile:
+        db $FF,$81,$A5,$81,$BD,$81,$99,$FF
+EggTopLeftTile:
+        db $03,$0F,$1F,$3F,$3F,$3F,$1F,$0E
+EggTopRightTile:
+        db $C0,$F0,$F8,$FC,$FC,$FC,$F8,$70
+EggBottomLeftTile:
+        db $1E,$1F,$0F,$07,$0E,$1C,$08,$00
+EggBottomRightTile:
+        db $78,$F8,$F0,$E0,$70,$38,$10,$00
+FlowerMapTile:
+        db $18,$3C,$7E,$3C,$18,$18,$24,$42
+RailMapTile:
+        db $00,$FF,$00,$18,$18,$FF,$00,$00
+TrunkMapTile:
+        db $FF,$81,$BD,$A5,$81,$A5,$BD,$FF
+TrunkHoleMapTile:
+        db $FF,$81,$81,$00,$00,$81,$81,$FF
 
-; Wooden railing above the log rings; render as foreground sprite tiles.
-; Zero-based tile X,Y coordinates.
+; Flower clusters from level1.png.
+FlowerCount:
+        db 7
+FlowerPositions:
+        db 28,3,4,7,29,13,21,15,1,16,24,21,7,27
+
+; Rail across the two logs over the waterfall.
 RailingCount:
         db 3
 RailingPositions:
         db 8,7,9,7,10,7
+
 
 DrawRow:
         db 0
@@ -1671,6 +1994,8 @@ JumpStartY:
 JumpSteps:
         db 0
 TilePatternIndex:
+TileMapType:
+        db '0'
         db 0
 
         INCLUDE "toki_sprites_generated.asm"
