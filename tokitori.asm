@@ -682,7 +682,9 @@ WalkLeft:
 WalkRightFrames:
         db 25,43,44,45,44,43,44,25
 WalkLeftFrames:
-        db 26,1,2,3,2,1,2,26
+        ; Use the three extracted walk poses across the eight one-pixel steps,
+        ; then settle on the extracted left-facing idle pose.
+        db 1,2,3,2,1,2,3,26
 
 SetIdleRight:
         ld a,25
