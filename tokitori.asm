@@ -611,7 +611,7 @@ WalkRight:
         inc a
         ld (TokiX),a
 
-        ; Eight distinct animation phases across the eight one-pixel steps.
+        ; Cycle the three side-walk poses and finish on the facing idle frame.
         ld a,(TokiWalkFrame)
         ld e,a
         ld d,0
