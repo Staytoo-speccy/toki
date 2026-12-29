@@ -26,13 +26,15 @@ The BGB state contains the live 16 KiB VRAM image. Comparing its 16-byte tiles w
 | --- | --- | --- | ---: |
 | `0x24000–0x24800` | bank 9, tiles 0–127 | bank 1, tiles 256–383 | 128 |
 | `0x27000–0x28000` | bank 9, tiles 768–1023 | bank 1, tiles 0–255 | 256 |
-| `0x17E00–0x18000` | bank 5, tiles 367–399 | bank 0, tiles 208–239 | 32 |
+| `0x17E00–0x18000` | bank 5, tiles 992–1023 | bank 0, tiles 208–239 | 32 |
 | `0x29E00–0x29E80` | bank 10, tiles 440–447 | bank 0, tiles 28–35 | 8 |
-| `0x64000–0x64080` | bank 25, tiles 1016–1023 | bank 0, tiles 0–7 | 8 |
+| `0x63F80–0x64000` | bank 24, tiles 1016–1023 | bank 0, tiles 0–7 | 8 |
 | `0x84000–0x84080` | bank 33, tiles 0–7 | bank 0, tiles 16–23 | 8 |
-| `0x84800–0x84880` | bank 33, tiles 128–135 | bank 0, tiles 8–15 | 8 |
+| `0x84980–0x84A00` | bank 33, tiles 152–159 | bank 0, tiles 8–15 | 8 |
 
 These are byte-identical copies, so they identify actual raw graphics payloads. Tile art is still assembled into objects by OAM and backgrounds by tile maps; a tile number alone is not a complete sprite.
+
+[rom-bank-09-confirmed.png](rom-bank-09-confirmed.png) compacts the 384-tile bank 9 match: its first four rows are bank 9 tiles 0–127 (VRAM bank 1 tiles 256–383), and its remaining eight rows are bank 9 tiles 768–1023 (VRAM bank 1 tiles 0–255). This is an actual ROM-derived extraction, not a reconstruction from the screenshot.
 
 ## Saved OAM objects
 
