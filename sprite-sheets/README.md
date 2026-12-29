@@ -4,9 +4,9 @@ These indexed contact sheets are generated from the repository's `.gbc` ROM and 
 
 ## BGB state VRAM
 
-`state-vram-bank-0.png` and `state-vram-bank-1.png` show the 512 8x8 tiles currently loaded in each 8 KiB VRAM bank at the saved moment. Rendered in black and white: 2bpp values 0–1 become white; values 2–3 become black.
+`state-vram-bank-0.png` and `state-vram-bank-1.png` show each 8 KiB VRAM bank at the saved moment. Only the first 384 cells per bank (bytes 0x0000–0x17FF) are graphics tiles. The last 128 cells are tile-map bytes (0x1800–0x1FFF), shown only so the full raw bank is indexed. Do not treat those last cells as sprite tiles. Rendered in black and white: 2bpp values 0–1 become white; values 2–3 become black.
 
-Each sheet has 32 columns. Read tile IDs left to right, then top to bottom. For the state sheets, tile ID 0 is the top-left cell and each bank has IDs 0–511. The files are 2x scaled for readability.
+Each sheet has 32 columns. Read tile IDs left to right, then top to bottom. For the state sheets, cell ID 0 is the top-left cell; cells 0–383 are tile data and cells 384–511 are tile-map bytes. The files are 2x scaled for readability.
 
 ## ROM scan
 
@@ -16,7 +16,7 @@ Each sheet has 32 columns. Read tile IDs left to right, then top to bottom. For 
 
 Some ROM data may be compressed or executable code, so these pages are exhaustive candidates rather than a claim that every cell is a real sprite. The state VRAM sheets are the strongest source for graphics actually loaded by the game at this save point.
 
-Please label candidates by sheet filename and tile index. For multi-tile sprites, note the top-left tile index and the width/height in tiles.
+Please label candidates by sheet filename and tile index. For multi-tile sprites, note the OAM slot(s), tile index(es), screen positions and dimensions. A 16×16 character may be assembled from two adjacent 8×16 OAM entries, so check position and attributes instead of assuming four consecutive tile IDs.
 
 ## Confirmed ROM-to-VRAM matches
 
@@ -38,7 +38,7 @@ These are byte-identical copies, so they identify actual raw graphics payloads. 
 
 ## Saved OAM objects
 
-[state-oam-objects.png](state-oam-objects.png) reconstructs all 40 OAM slots from the BGB state as 8×16 objects, including tile-bank selection and flip flags. Slots are laid out 10 columns by 4 rows in OAM order (slot 0 at top-left). Offscreen/unused slots can appear blank or show tile 0. Tile color 0 is rendered white; all tile values use the same black/white threshold as the contact sheets.
+[state-oam-objects.png](state-oam-objects.png) reconstructs all 40 OAM slots from the BGB state as 8×16 objects, including tile-bank selection and flip flags. The saved LCDC register is 0xE7, whose sprite-size bit selects 8×16 objects. Each OAM slot provides Y, X, tile number and attributes; it is the live display list for this one saved instant, not an animation table. Slots are laid out 10 columns by 4 rows in OAM order (slot 0 at top-left). Offscreen/unused slots can appear blank or show tile 0. Tile color 0 is rendered white; all tile values use the same black/white threshold as the contact sheets.
 
 ### OAM slot metadata
 
