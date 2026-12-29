@@ -684,7 +684,7 @@ WalkRightFrames:
         ; one-pixel steps, then settle on the right-facing idle pose.
         db 43,44,45,44,43,44,45,25
 WalkLeftFrames:
-        ; Use the three extracted walk poses across the eight one-pixel steps,
+        ; Use the three extracted walk poses across seven one-pixel steps,
         ; then settle on the extracted left-facing idle pose.
         db 1,2,3,2,1,2,3,26
 
