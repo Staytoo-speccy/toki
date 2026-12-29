@@ -1699,8 +1699,6 @@ SpectrumPaletteAttributes:
 
 BlankMapTile:
         db $00,$00,$00,$00,$00,$00,$00,$00
-BlankMapTile:
-        db $00,$00,$00,$00,$00,$00,$00,$00
 
 ; Flower clusters from level1.png.
 FlowerCount:
