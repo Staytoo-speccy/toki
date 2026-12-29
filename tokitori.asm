@@ -888,33 +888,11 @@ DrawMap:
 
 ; Draw the Spectrum version of the tile selected by TileMapType.
 DrawMapTile:
+        ; Use the exact extracted 8x8 GBC tile at this map position.
+        ; The map type controls Spectrum color and collision only.
         ld a,(TileMapType)
         cp '0'
-        jp z,.Blank
-        cp '2'
-        jp z,.Stone
-        cp '4'
-        jp z,.Grass
-        cp '6'
-        jp z,.Log
-        cp 'E'
-        jp z,.EggTopLeft
-        cp 'F'
-        jp z,.EggTopRight
-        cp 'G'
-        jp z,.EggBottomLeft
-        cp 'H'
-        jp z,.EggBottomRight
-        cp 'B'
-        jp z,.Flower
-        cp 'R'
-        jp z,.Rail
-        cp 'T'
-        jp z,.Trunk
-        cp 'X'
-        jp z,.TrunkHole
-
-        ; Water, ladders and other map details keep their extracted 1bpp tile.
+        jr z,.Blank
         ld a,(TilePatternIndex)
         ld l,a
         ld h,0
@@ -924,59 +902,8 @@ DrawMapTile:
         ld de,LevelTilePatterns
         add hl,de
         jp DrawTileBitmap
-
 .Blank:
         ld hl,BlankMapTile
-        jp DrawTileBitmap
-.Stone:
-        ; Interleave four 8x8 corner patterns into 16x16 stone blocks.
-        ld a,(ScrollRow)
-        ld e,a
-        ld a,(DrawRow)
-        add a,e
-        and 1
-        add a,a
-        ld e,a
-        ld a,(DrawCol)
-        and 1
-        or e
-        add a,a
-        add a,a
-        add a,a
-        ld l,a
-        ld h,0
-        ld de,StoneMapTiles
-        add hl,de
-        jp DrawTileBitmap
-.Grass:
-        ld hl,GrassMapTile
-        jp DrawTileBitmap
-.Log:
-        ld hl,LogMapTile
-        jp DrawTileBitmap
-.EggTopLeft:
-        ld hl,EggTopLeftTile
-        jp DrawTileBitmap
-.EggTopRight:
-        ld hl,EggTopRightTile
-        jp DrawTileBitmap
-.EggBottomLeft:
-        ld hl,EggBottomLeftTile
-        jp DrawTileBitmap
-.EggBottomRight:
-        ld hl,EggBottomRightTile
-        jp DrawTileBitmap
-.Flower:
-        ld hl,FlowerMapTile
-        jp DrawTileBitmap
-.Rail:
-        ld hl,RailMapTile
-        jp DrawTileBitmap
-.Trunk:
-        ld hl,TrunkMapTile
-        jp DrawTileBitmap
-.TrunkHole:
-        ld hl,TrunkHoleMapTile
         jp DrawTileBitmap
 
 GetMapTileAttribute:
@@ -1799,31 +1726,8 @@ LayerMap:
 ; 1=black pixel on the category paper/ink attribute.
 BlankMapTile:
         db $00,$00,$00,$00,$00,$00,$00,$00
-StoneMapTiles:
-        db $FF,$80,$80,$80,$80,$80,$80,$80
-        db $FF,$01,$01,$01,$01,$01,$01,$01
-        db $80,$80,$80,$80,$80,$80,$80,$FF
-        db $01,$01,$01,$01,$01,$01,$01,$FF
-GrassMapTile:
-        db $AA,$55,$10,$00,$24,$00,$42,$00
-LogMapTile:
-        db $FF,$81,$A5,$81,$BD,$81,$99,$FF
-EggTopLeftTile:
-        db $03,$0F,$1F,$3F,$3F,$3F,$1F,$0E
-EggTopRightTile:
-        db $C0,$F0,$F8,$FC,$FC,$FC,$F8,$70
-EggBottomLeftTile:
-        db $1E,$1F,$0F,$07,$0E,$1C,$08,$00
-EggBottomRightTile:
-        db $78,$F8,$F0,$E0,$70,$38,$10,$00
-FlowerMapTile:
-        db $18,$3C,$7E,$3C,$18,$18,$24,$42
-RailMapTile:
-        db $00,$FF,$00,$18,$18,$FF,$00,$00
-TrunkMapTile:
-        db $FF,$81,$BD,$A5,$81,$A5,$BD,$FF
-TrunkHoleMapTile:
-        db $FF,$81,$81,$00,$00,$81,$81,$FF
+BlankMapTile:
+        db $00,$00,$00,$00,$00,$00,$00,$00
 
 ; Flower clusters from level1.png.
 FlowerCount:
