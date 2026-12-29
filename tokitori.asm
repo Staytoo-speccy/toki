@@ -4,7 +4,7 @@
 ; Flowers are foreground sprites: drawn AFTER Toki so they can cover him.
 ; Toki sprite shape is extracted from the original BGB save state.
 ; BESS metadata locates VRAM at the exact offset; OAM entries 5-8 form
-; the four overlapping 8x16 objects that compose the standing player frame.
+; the four overlapping 8x16 objects that compose the left-facing standing frame.
 ; The mask below is the true composite silhouette, not a hand-drawn substitute.
 
         DEVICE ZXSPECTRUM48
